@@ -177,9 +177,10 @@ public class DemoApp extends MainApp {
         click("#registerButton");
         answer("報名成功");
         expect("#capacityLabel", "2／100");
-        say("重複報名會被擋下");
-        click("#registerButton");
-        answer("你已報名這個活動");
+        say("報名後按鈕變成「已報名」，不能重複報名");
+        check(onFx(() -> this.<Button>find("#registerButton").isDisabled()
+                && this.<Button>find("#registerButton").getText().equals("已報名")), "已報名時按鈕應停用");
+        shot();
 
         say("⑥ 額滿的活動不能報名");
         clickCard("職涯小講座");

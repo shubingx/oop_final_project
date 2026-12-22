@@ -146,7 +146,7 @@
 .calendar .day.today { -fx-border-color: -campus-teal; -fx-border-radius: 8; }
 .calendar .day.other-month { -fx-opacity: 0.45; }
 .calendar .day:hover { -fx-background-color: #c5e5e3; }
-.calendar .day:focused { -fx-border-color: -campus-amber; -fx-border-width: 2; -fx-border-radius: 8; }
+.calendar .day:focused { -fx-border-color: -campus-ink; -fx-border-width: 2; -fx-border-radius: 8; }
 .calendar .day.has-event.mine.selected, .calendar .day.has-event.selected, .calendar .day.selected {
     -fx-background-color: -campus-teal; -fx-background-insets: 0; -fx-background-radius: 8;
     -fx-text-fill: white; -fx-opacity: 1;

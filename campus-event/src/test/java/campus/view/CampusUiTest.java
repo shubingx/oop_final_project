@@ -36,6 +36,7 @@ import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -259,6 +260,21 @@ class CampusUiTest extends FxRobot {
     }
 
     @Test
+    void 表單和訊息視窗都使用系統圖示() throws Exception {
+        loginAs("T001");
+        openTab(1);
+        clickOn("#createButton");
+        clickOn("#saveButton");
+        WaitForAsyncUtils.waitForFxEvents();
+        List<Window> windows = Window.getWindows().stream().filter(Stage.class::isInstance).toList();
+        assertEquals(3, windows.size());
+        for (Window window : windows) {
+            assertFalse(((Stage) window).getIcons().isEmpty(), ((Stage) window).getTitle());
+        }
+        answer("標題不可空白", ButtonType.OK);
+    }
+
+    @Test
     void 詳情欄出現捲軸時時間仍完整顯示() throws Exception {
         loginAs("T001");
         openTab(1);
@@ -298,8 +314,11 @@ class CampusUiTest extends FxRobot {
         assertEquals("1／30", this.<Label>node("#capacityLabel").getText());
         assertTrue(Files.readAllLines(dir.resolve("registrations.csv")).contains("E005,S001"));
 
-        clickOn("#registerButton");
-        answer("你已報名這個活動", ButtonType.OK);
+        assertTrue(disabled("#registerButton"));
+        assertEquals("已報名", this.<Button>node("#registerButton").getText());
+        select("迎新晚會");
+        assertFalse(disabled("#registerButton"));
+        assertEquals("報名", this.<Button>node("#registerButton").getText());
 
         openTab(1);
         assertEquals(List.of("結束的比賽", "進行中展覽", "Java 工作坊"), titles());

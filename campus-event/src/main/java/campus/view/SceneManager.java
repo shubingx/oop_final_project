@@ -103,6 +103,7 @@ public class SceneManager implements Navigator {
         FXMLLoader loader = load("event-form.fxml");
         Stage dialog = new Stage();
         dialog.initOwner(stage);
+        dialog.getIcons().setAll(stage.getIcons());
         dialog.initModality(Modality.WINDOW_MODAL);
         dialog.setTitle(event == null ? "建立活動" : "編輯活動");
         dialog.setResizable(false);
@@ -173,6 +174,7 @@ public class SceneManager implements Navigator {
         alert.initOwner(Stage.getWindows().stream()
                 .filter(window -> window.isFocused() && window instanceof Stage)
                 .findFirst().orElse(stage));
+        ((Stage) alert.getDialogPane().getScene().getWindow()).getIcons().setAll(stage.getIcons());
         alert.getDialogPane().getStylesheets()
                 .add(SceneManager.class.getResource("campus.css").toExternalForm());
         return alert;

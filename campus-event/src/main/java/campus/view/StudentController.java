@@ -143,9 +143,10 @@ public class StudentController implements ScreenController {
         detailController.show(event);
         setShown(registerButton, isBrowsing());
         setShown(cancelButton, !isBrowsing());
-        setShown(registeredLabel, isBrowsing() && event != null
-                && event.getParticipants().contains(manager.getCurrentUser()));
-        registerButton.setDisable(event == null || event.getStatus() != EventStatus.OPEN);
+        boolean registered = event != null && event.getParticipants().contains(manager.getCurrentUser());
+        setShown(registeredLabel, isBrowsing() && registered);
+        registerButton.setText(registered ? "已報名" : "報名");
+        registerButton.setDisable(event == null || registered || event.getStatus() != EventStatus.OPEN);
         cancelButton.setDisable(event == null || event.hasStarted());
     }
 
