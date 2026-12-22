@@ -1,0 +1,33 @@
+package campus.model;
+
+import java.util.regex.Pattern;
+
+/** 文字欄位的共用檢查，確保資料能安全存進 CSV。 */
+final class TextRules {
+
+    private static final Pattern LINE_BREAK = Pattern.compile("\\R");
+
+    private TextRules() {
+    }
+
+    /** 檢查必填且不可含半形逗號的欄位，回傳去掉前後空白的內容。 */
+    static String requireField(String value, String label) {
+        String text = requireSingleLine(value, label);
+        if (text.isEmpty()) {
+            throw new IllegalArgumentException(label + "不可空白");
+        }
+        if (text.contains(",")) {
+            throw new IllegalArgumentException(label + "不可包含半形逗號");
+        }
+        return text;
+    }
+
+    /** 檢查可以留白、可以有逗號，但不可換行的欄位。 */
+    static String requireSingleLine(String value, String label) {
+        String text = value == null ? "" : value.strip();
+        if (LINE_BREAK.matcher(text).find()) {
+            throw new IllegalArgumentException(label + "不可換行");
+        }
+        return text;
+    }
+}

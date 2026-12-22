@@ -1,0 +1,172 @@
+package campus.model;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/** 校園活動。名單只能透過報名和取消修改。 */
+public class Event implements Registerable {
+
+    private final String id;
+    private final Organizer organizer;
+    private final List<Student> participants = new ArrayList<>();
+    private String title;
+    private String location;
+    private String description;
+    private LocalDateTime startTime;
+    private LocalDateTime endTime;
+    private int capacity;
+
+    /** 活動必須由主辦者建立，請用 {@link Organizer#createEvent}。 */
+    Event(String id, String title, String location, String description,
+          LocalDateTime startTime, LocalDateTime endTime, int capacity, Organizer organizer) {
+        this.id = TextRules.requireField(id, "活動編號");
+        this.organizer = organizer;
+        assign(title, location, description, startTime, endTime, capacity);
+    }
+
+    /** 更新活動內容；名額不可少於目前報名人數。 */
+    void update(String newTitle, String newLocation, String newDescription,
+                LocalDateTime newStart, LocalDateTime newEnd, int newCapacity) {
+        if (newCapacity < participants.size()) {
+            throw new IllegalArgumentException("名額不可少於目前報名人數（" + participants.size() + " 人）");
+        }
+        assign(newTitle, newLocation, newDescription, newStart, newEnd, newCapacity);
+    }
+
+    /** 全部檢查通過後才寫入欄位，避免只改到一半。 */
+    private void assign(String newTitle, String newLocation, String newDescription,
+                        LocalDateTime newStart, LocalDateTime newEnd, int newCapacity) {
+        String checkedTitle = TextRules.requireField(newTitle, "標題");
+        String checkedLocation = TextRules.requireField(newLocation, "地點");
+        String checkedDescription = TextRules.requireSingleLine(newDescription, "活動說明");
+        if (newStart == null || newEnd == null) {
+            throw new IllegalArgumentException("請選擇開始和結束時間");
+        }
+        if (!newEnd.isAfter(newStart)) {
+            throw new IllegalArgumentException("結束時間必須晚於開始時間");
+        }
+        if (newCapacity < 1) {
+            throw new IllegalArgumentException("名額至少要 1 人");
+        }
+        title = checkedTitle;
+        location = checkedLocation;
+        description = checkedDescription;
+        startTime = newStart;
+        endTime = newEnd;
+        capacity = newCapacity;
+    }
+
+    /** {@inheritDoc} 學生端請用 {@link Student#registerEvent}，兩邊的紀錄才會一起更新。 */
+    @Override
+    public RegisterResult register(Student student) {
+        if (hasStarted()) {
+            return RegisterResult.CLOSED;
+        }
+        if (participants.contains(student)) {
+            return RegisterResult.ALREADY_REGISTERED;
+        }
+        if (isFull()) {
+            return RegisterResult.FULL;
+        }
+        participants.add(student);
+        return RegisterResult.SUCCESS;
+    }
+
+    /** {@inheritDoc} 學生端請用 {@link Student#cancelEvent}，兩邊的紀錄才會一起更新。 */
+    @Override
+    public boolean cancel(Student student) {
+        return !hasStarted() && participants.remove(student);
+    }
+
+    /** 直接加入名單，不檢查時間和名額，只供讀檔使用。 */
+    void restoreParticipant(Student student) {
+        if (participants.contains(student)) {
+            throw new IllegalArgumentException("重複報名");
+        }
+        participants.add(student);
+    }
+
+    /** 記下目前的內容和名單，執行回傳值就能復原。 */
+    public Runnable snapshot() {
+        String savedTitle = title;
+        String savedLocation = location;
+        String savedDescription = description;
+        LocalDateTime savedStart = startTime;
+        LocalDateTime savedEnd = endTime;
+        int savedCapacity = capacity;
+        List<Student> savedParticipants = List.copyOf(participants);
+        return () -> {
+            title = savedTitle;
+            location = savedLocation;
+            description = savedDescription;
+            startTime = savedStart;
+            endTime = savedEnd;
+            capacity = savedCapacity;
+            participants.clear();
+            participants.addAll(savedParticipants);
+        };
+    }
+
+    public boolean isFull() {
+        return participants.size() >= capacity;
+    }
+
+    /** 活動是否已經開始（包含已結束）。 */
+    public boolean hasStarted() {
+        return !LocalDateTime.now().isBefore(startTime);
+    }
+
+    /** 依目前時間和人數計算狀態。 */
+    public EventStatus getStatus() {
+        return getStatus(LocalDateTime.now());
+    }
+
+    EventStatus getStatus(LocalDateTime now) {
+        if (!now.isBefore(endTime)) {
+            return EventStatus.ENDED;
+        }
+        if (!now.isBefore(startTime)) {
+            return EventStatus.ONGOING;
+        }
+        return isFull() ? EventStatus.FULL : EventStatus.OPEN;
+    }
+
+    public String getId() {
+        return id;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public String getLocation() {
+        return location;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public LocalDateTime getStartTime() {
+        return startTime;
+    }
+
+    public LocalDateTime getEndTime() {
+        return endTime;
+    }
+
+    public int getCapacity() {
+        return capacity;
+    }
+
+    public Organizer getOrganizer() {
+        return organizer;
+    }
+
+    /** 報名名單（唯讀），依報名順序排列。 */
+    public List<Student> getParticipants() {
+        return Collections.unmodifiableList(participants);
+    }
+}
