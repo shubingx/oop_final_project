@@ -2,3 +2,6 @@
 *.sh text eol=lf
 *.csv text eol=lf
 *.bat text eol=crlf
+mvnw text eol=lf
+*.cmd text eol=crlf
+*.png binary

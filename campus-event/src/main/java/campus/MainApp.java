@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.logging.FileHandler;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -29,6 +30,8 @@ public class MainApp extends Application {
 
     @Override
     public void start(Stage stage) {
+        // 按鈕和日期選擇器固定用繁體中文，不受作業系統語言影響。
+        Locale.setDefault(Locale.TAIWAN);
         Path directory = Path.of(System.getProperty(DATA_DIR_PROPERTY, "data")).toAbsolutePath();
         storage = new FileManager(directory);
         EventManager manager = new EventManager(storage);

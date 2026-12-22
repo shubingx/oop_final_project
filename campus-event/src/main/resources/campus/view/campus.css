@@ -51,7 +51,7 @@
 
 /* 表格 */
 .table-view { -fx-fixed-cell-size: 38; }
-.table-view .column-header .label { -fx-alignment: center-left; }
+.table-view .column-header .label { -fx-alignment: center-left; -fx-padding: 0 10; }
 .table-cell { -fx-alignment: center-left; -fx-padding: 0 10; }
 
 /* 活動狀態 */
