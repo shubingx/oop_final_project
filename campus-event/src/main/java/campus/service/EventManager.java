@@ -1,0 +1,317 @@
+package campus.service;
+
+import campus.model.Event;
+import campus.model.EventStatus;
+import campus.model.Organizer;
+import campus.model.RegisterResult;
+import campus.model.Student;
+import campus.model.User;
+import campus.storage.FileManager;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.security.GeneralSecurityException;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.LongSupplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * 系統的唯一入口：處理登入、權限、活動和報名，並在每次變更後存檔。
+ * 存檔失敗時會復原變更，所以記憶體和檔案的內容保持一致。
+ */
+public class EventManager {
+
+    private static final int MAX_FAILURES = 5;
+    private static final long LOCK_NANOS = Duration.ofSeconds(30).toNanos();
+    private static final Pattern EVENT_ID = Pattern.compile("E(\\d{1,9})");
+    private static final Comparator<Event> BY_START_TIME =
+            Comparator.comparing(Event::getStartTime).thenComparing(Event::getId);
+
+    /** 帳號不存在時拿來計算的假資料，讓回應時間和密碼錯誤時相同。 */
+    private static final String DUMMY_SALT = "AAAAAAAAAAAAAAAAAAAAAA==";
+    private static final String DUMMY_HASH = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+
+    private final FileManager storage;
+    private final LongSupplier nanoTime;
+    // LinkedHashMap 保留檔案裡的順序，存檔後每一行的位置才不會亂跳。
+    private final Map<String, User> users = new LinkedHashMap<>();
+    private final Map<String, Event> events = new LinkedHashMap<>();
+    private final Map<String, FailedLogins> failedLogins = new HashMap<>();
+    private User currentUser;
+
+    /** 某個編號的登入失敗紀錄。 */
+    private static final class FailedLogins {
+        private int count;
+        private long lockedAt;
+    }
+
+    public EventManager(FileManager storage) {
+        this(storage, System::nanoTime);
+    }
+
+    /** 測試時可以換掉時鐘，不必真的等 30 秒。 */
+    EventManager(FileManager storage, LongSupplier nanoTime) {
+        this.storage = storage;
+        this.nanoTime = nanoTime;
+    }
+
+    // ---- 載入與存檔 ----
+
+    /**
+     * 讀取所有資料，啟動時呼叫一次。
+     *
+     * @return 要提示使用者的訊息；沒有問題時是空清單
+     */
+    public List<String> load() throws IOException {
+        return storage.load(this);
+    }
+
+    /** 儲存所有資料。每次變更後會自動呼叫，關閉視窗前再呼叫一次。 */
+    public void save() throws IOException {
+        storage.save(this);
+    }
+
+    /** 加入一位使用者，編號不可重複。 */
+    public void addUser(User user) {
+        if (users.putIfAbsent(user.getId(), user) != null) {
+            throw new IllegalArgumentException("編號重複（" + user.getId() + "）");
+        }
+    }
+
+    /** 加入一個活動，編號不可重複。 */
+    public void addEvent(Event event) {
+        if (events.putIfAbsent(event.getId(), event) != null) {
+            throw new IllegalArgumentException("編號重複（" + event.getId() + "）");
+        }
+    }
+
+    // ---- 登入 ----
+
+    /** 登入；成功後會記住目前使用者。同一編號連續錯 5 次會暫停 30 秒。 */
+    public LoginResult login(String id, String password) {
+        String key = id == null ? "" : id.strip();
+        if (key.isEmpty()) {
+            return LoginResult.BLANK_ID;
+        }
+        if (isLocked(key)) {
+            return LoginResult.LOCKED;
+        }
+        User user = users.get(key);
+        if (!passwordMatches(user, password == null ? "" : password)) {
+            return recordFailure(key);
+        }
+        failedLogins.remove(key);
+        currentUser = user;
+        return LoginResult.SUCCESS;
+    }
+
+    private boolean isLocked(String id) {
+        FailedLogins record = failedLogins.get(id);
+        if (record == null || record.count < MAX_FAILURES) {
+            return false;
+        }
+        if (nanoTime.getAsLong() - record.lockedAt < LOCK_NANOS) {
+            return true;
+        }
+        failedLogins.remove(id);
+        return false;
+    }
+
+    private LoginResult recordFailure(String id) {
+        FailedLogins record = failedLogins.computeIfAbsent(id, key -> new FailedLogins());
+        record.count++;
+        if (record.count < MAX_FAILURES) {
+            return LoginResult.INVALID;
+        }
+        record.lockedAt = nanoTime.getAsLong();
+        return LoginResult.LOCKED;
+    }
+
+    private static boolean passwordMatches(User user, String password) {
+        boolean canLogin = user != null && !user.getSalt().isEmpty() && !user.getPasswordHash().isEmpty();
+        try {
+            boolean matches = PasswordHasher.verify(password,
+                    canLogin ? user.getSalt() : DUMMY_SALT,
+                    canLogin ? user.getPasswordHash() : DUMMY_HASH);
+            return canLogin && matches;
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("這個 Java 環境不支援 PBKDF2", e);
+        }
+    }
+
+    /** 登出並清除目前使用者。 */
+    public void logout() {
+        currentUser = null;
+    }
+
+    /** 目前登入的使用者；未登入時是 null。 */
+    public User getCurrentUser() {
+        return currentUser;
+    }
+
+    // ---- 瀏覽 ----
+
+    /** 尚未結束的活動，依開始時間由近到遠排列。 */
+    public List<Event> listUpcoming() {
+        return events.values().stream()
+                .filter(event -> event.getStatus() != EventStatus.ENDED)
+                .sorted(BY_START_TIME)
+                .toList();
+    }
+
+    /** 在尚未結束的活動中，搜尋標題、地點、說明和主辦者；不分大小寫。 */
+    public List<Event> search(String keyword) {
+        String target = keyword == null ? "" : keyword.strip().toLowerCase(Locale.ROOT);
+        return listUpcoming().stream()
+                .filter(event -> String.join("\n", event.getTitle(), event.getLocation(),
+                                event.getDescription(), event.getOrganizer().getName())
+                        .toLowerCase(Locale.ROOT).contains(target))
+                .toList();
+    }
+
+    // ---- 學生 ----
+
+    /** 目前學生的報名紀錄（包含已結束的活動），依開始時間排列。 */
+    public List<Event> listMyRegistrations() {
+        return requireStudent().getRegisteredEvents().stream().sorted(BY_START_TIME).toList();
+    }
+
+    /** 替目前學生報名。 */
+    public RegisterResult register(Event event) throws IOException {
+        Student student = requireStudent();
+        Runnable undo = undoAll(event.snapshot(), student.snapshot());
+        RegisterResult result = student.registerEvent(event);
+        if (result == RegisterResult.SUCCESS) {
+            saveOrUndo(undo);
+        }
+        return result;
+    }
+
+    /** 取消目前學生的報名；沒有報名或活動已開始時回傳 false。 */
+    public boolean cancel(Event event) throws IOException {
+        Student student = requireStudent();
+        Runnable undo = undoAll(event.snapshot(), student.snapshot());
+        boolean cancelled = student.cancelEvent(event);
+        if (cancelled) {
+            saveOrUndo(undo);
+        }
+        return cancelled;
+    }
+
+    // ---- 主辦者 ----
+
+    /** 目前主辦者的所有活動（包含已結束的活動），依開始時間排列。 */
+    public List<Event> listMyEvents() {
+        return requireOrganizer().getHostedEvents().stream().sorted(BY_START_TIME).toList();
+    }
+
+    /** 由目前主辦者建立活動，編號自動產生。 */
+    public Event createEvent(String title, String location, String description,
+                             LocalDateTime startTime, LocalDateTime endTime, int capacity) throws IOException {
+        Organizer organizer = requireOrganizer();
+        Runnable undoOrganizer = organizer.snapshot();
+        Event event = organizer.createEvent(nextEventId(), title, location, description,
+                startTime, endTime, capacity);
+        addEvent(event);
+        saveOrUndo(undoAll(undoOrganizer, () -> events.remove(event.getId())));
+        return event;
+    }
+
+    /** 編輯目前主辦者自己的活動。 */
+    public void editEvent(Event event, String title, String location, String description,
+                          LocalDateTime startTime, LocalDateTime endTime, int capacity) throws IOException {
+        Organizer organizer = requireOrganizer();
+        Runnable undo = event.snapshot();
+        organizer.editEvent(event, title, location, description, startTime, endTime, capacity);
+        saveOrUndo(undo);
+    }
+
+    /** 查看報名名單，只有該活動的主辦者可以呼叫。 */
+    public List<Student> listParticipants(Event event) {
+        requireOwner(event);
+        return event.getParticipants();
+    }
+
+    /** 把報名名單匯出成 Excel 能開啟的 CSV，只有該活動的主辦者可以呼叫。 */
+    public void exportParticipants(Event event, Path target) throws IOException {
+        requireOwner(event);
+        storage.exportParticipants(event, target);
+    }
+
+    /** 用「目前最大編號 + 1」，避免日後能刪除活動時編號重複。 */
+    private String nextEventId() {
+        int max = events.keySet().stream()
+                .map(EVENT_ID::matcher)
+                .filter(Matcher::matches)
+                .mapToInt(matcher -> Integer.parseInt(matcher.group(1)))
+                .max().orElse(0);
+        return String.format(Locale.ROOT, "E%03d", max + 1);
+    }
+
+    // ---- 權限與復原 ----
+
+    private Student requireStudent() {
+        if (currentUser instanceof Student student) {
+            return student;
+        }
+        throw new SecurityException("只有學生能執行這個操作");
+    }
+
+    private Organizer requireOrganizer() {
+        if (currentUser instanceof Organizer organizer) {
+            return organizer;
+        }
+        throw new SecurityException("只有主辦者能執行這個操作");
+    }
+
+    private void requireOwner(Event event) {
+        if (event.getOrganizer() != requireOrganizer()) {
+            throw new SecurityException("只有這個活動的主辦者能執行這個操作");
+        }
+    }
+
+    private void saveOrUndo(Runnable undo) throws IOException {
+        try {
+            save();
+        } catch (IOException | RuntimeException e) {
+            undo.run();
+            throw e;
+        }
+    }
+
+    private static Runnable undoAll(Runnable first, Runnable second) {
+        return () -> {
+            first.run();
+            second.run();
+        };
+    }
+
+    // ---- 供存檔使用的查詢 ----
+
+    /** 用編號找使用者；不存在時是 null。 */
+    public User findUser(String id) {
+        return users.get(id);
+    }
+
+    /** 用編號找活動；不存在時是 null。 */
+    public Event findEvent(String id) {
+        return events.get(id);
+    }
+
+    public Collection<User> getUsers() {
+        return Collections.unmodifiableCollection(users.values());
+    }
+
+    public Collection<Event> getEvents() {
+        return Collections.unmodifiableCollection(events.values());
+    }
+}
