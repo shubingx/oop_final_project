@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.Tab?>
+<?import javafx.scene.control.TabPane?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+
+<BorderPane stylesheets="@campus.css" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="campus.view.StudentController">
+    <top>
+        <HBox styleClass="header">
+            <Label styleClass="header-title" text="校園活動管理系統"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Label fx:id="userLabel"/>
+            <Button fx:id="logoutButton" onAction="#logout" text="登出"/>
+        </HBox>
+    </top>
+    <center>
+        <TabPane fx:id="tabs" tabClosingPolicy="UNAVAILABLE">
+            <Tab text="活動列表">
+                <VBox styleClass="tab-body">
+                    <TextField fx:id="searchField" promptText="搜尋標題、地點、說明或主辦者"/>
+                    <fx:include fx:id="eventsTable" source="event-table.fxml" VBox.vgrow="ALWAYS"/>
+                </VBox>
+            </Tab>
+            <Tab text="我的報名">
+                <VBox styleClass="tab-body">
+                    <fx:include fx:id="registrationsTable" source="event-table.fxml" VBox.vgrow="ALWAYS"/>
+                </VBox>
+            </Tab>
+        </TabPane>
+    </center>
+    <right>
+        <VBox styleClass="side-panel">
+            <fx:include fx:id="detail" source="event-detail.fxml" VBox.vgrow="ALWAYS"/>
+            <Label fx:id="registeredLabel" styleClass="registered" text="你已報名這個活動"/>
+            <Button fx:id="registerButton" maxWidth="Infinity" onAction="#register" styleClass="primary" text="報名"/>
+            <Button fx:id="cancelButton" maxWidth="Infinity" onAction="#cancel" styleClass="danger" text="取消報名"/>
+        </VBox>
+    </right>
+</BorderPane>

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.Tab?>
+<?import javafx.scene.control.TabPane?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+
+<BorderPane stylesheets="@campus.css" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="campus.view.OrganizerController">
+    <top>
+        <HBox styleClass="header">
+            <Label styleClass="header-title" text="校園活動管理系統"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Label fx:id="userLabel"/>
+            <Button fx:id="logoutButton" onAction="#logout" text="登出"/>
+        </HBox>
+    </top>
+    <center>
+        <TabPane fx:id="tabs" tabClosingPolicy="UNAVAILABLE">
+            <Tab text="所有活動">
+                <VBox styleClass="tab-body">
+                    <TextField fx:id="searchField" promptText="搜尋標題、地點、說明或主辦者"/>
+                    <fx:include fx:id="allTable" source="event-table.fxml" VBox.vgrow="ALWAYS"/>
+                </VBox>
+            </Tab>
+            <Tab text="我的活動">
+                <VBox styleClass="tab-body">
+                    <Button fx:id="createButton" onAction="#create" styleClass="primary" text="建立活動"/>
+                    <fx:include fx:id="myTable" source="event-table.fxml" VBox.vgrow="ALWAYS"/>
+                </VBox>
+            </Tab>
+        </TabPane>
+    </center>
+    <right>
+        <VBox styleClass="side-panel">
+            <fx:include fx:id="detail" source="event-detail.fxml" VBox.vgrow="ALWAYS"/>
+            <VBox fx:id="managePanel" spacing="10">
+                <Button fx:id="editButton" maxWidth="Infinity" onAction="#edit" text="編輯活動"/>
+                <Label fx:id="participantTitle" styleClass="field-label" text="報名名單"/>
+                <ListView fx:id="participantList" prefHeight="170"/>
+                <Button fx:id="exportButton" maxWidth="Infinity" onAction="#export" text="匯出名單 CSV"/>
+            </VBox>
+        </VBox>
+    </right>
+</BorderPane>

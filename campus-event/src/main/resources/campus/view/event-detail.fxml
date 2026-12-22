@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.layout.ColumnConstraints?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+
+<StackPane minHeight="150" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
+           fx:controller="campus.view.EventDetailController">
+    <Label fx:id="emptyLabel" styleClass="hint" text="選取左邊的活動來查看詳情"/>
+    <ScrollPane fx:id="content" fitToWidth="true" hbarPolicy="NEVER" visible="false">
+        <VBox spacing="10">
+            <Label fx:id="titleLabel" styleClass="detail-title" wrapText="true"/>
+            <Label fx:id="statusLabel" styleClass="badge"/>
+            <GridPane hgap="12" vgap="8">
+                <columnConstraints>
+                    <ColumnConstraints minWidth="70"/>
+                    <ColumnConstraints hgrow="ALWAYS"/>
+                </columnConstraints>
+                <Label styleClass="field-label" text="開始"/>
+                <Label fx:id="startLabel" GridPane.columnIndex="1"/>
+                <Label styleClass="field-label" text="結束" GridPane.rowIndex="1"/>
+                <Label fx:id="endLabel" GridPane.columnIndex="1" GridPane.rowIndex="1"/>
+                <Label styleClass="field-label" text="地點" GridPane.rowIndex="2" GridPane.valignment="TOP"/>
+                <Label fx:id="locationLabel" wrapText="true" GridPane.columnIndex="1" GridPane.rowIndex="2"/>
+                <Label styleClass="field-label" text="主辦者" GridPane.rowIndex="3" GridPane.valignment="TOP"/>
+                <Label fx:id="organizerLabel" wrapText="true" GridPane.columnIndex="1" GridPane.rowIndex="3"/>
+                <Label styleClass="field-label" text="已報名" GridPane.rowIndex="4"/>
+                <Label fx:id="capacityLabel" GridPane.columnIndex="1" GridPane.rowIndex="4"/>
+            </GridPane>
+            <Label styleClass="field-label" text="活動說明"/>
+            <Label fx:id="descriptionLabel" wrapText="true"/>
+        </VBox>
+    </ScrollPane>
+</StackPane>

@@ -1,18 +1,101 @@
 package campus;
 
+import campus.service.EventManager;
+import campus.storage.FileManager;
+import campus.view.SceneManager;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.logging.FileHandler;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import java.util.logging.SimpleFormatter;
 import javafx.application.Application;
-import javafx.scene.Scene;
-import javafx.scene.layout.BorderPane;
+import javafx.application.Platform;
+import javafx.scene.image.Image;
 import javafx.stage.Stage;
 
-/** 程式進入點。 */
+/** 程式進入點：建立共用的 EventManager，載入資料後開啟登入畫面。 */
 public class MainApp extends Application {
+
+    /** 可用 -Dcampus.data.dir=路徑 指定資料夾，預設是執行位置下的 data。 */
+    private static final String DATA_DIR_PROPERTY = "campus.data.dir";
+    private static final int LOG_LIMIT_BYTES = 1_000_000;
+    private static final Logger LOGGER = Logger.getLogger("campus");
+
+    private FileManager storage;
+    private FileHandler logFile;
 
     @Override
     public void start(Stage stage) {
-        stage.setTitle("校園活動管理系統");
-        stage.setScene(new Scene(new BorderPane(), 1080, 680));
+        Path directory = Path.of(System.getProperty(DATA_DIR_PROPERTY, "data")).toAbsolutePath();
+        storage = new FileManager(directory);
+        EventManager manager = new EventManager(storage);
+        SceneManager scenes = new SceneManager(stage, manager);
+        stage.getIcons().add(new Image(MainApp.class.getResource("view/icon.png").toExternalForm()));
+        scenes.showLogin();
+
+        List<String> warnings;
+        try {
+            if (!storage.tryLock()) {
+                scenes.showError("校園活動管理系統已經開啟，請先關閉另一個視窗。");
+                Platform.exit();
+                return;
+            }
+            openLog(directory, scenes);
+            warnings = new ArrayList<>(manager.load());
+        } catch (IOException e) {
+            LOGGER.log(Level.SEVERE, "無法讀取資料", e);
+            scenes.showError("無法讀取資料，系統不會修改任何檔案。\n\n" + e.getMessage());
+            Platform.exit();
+            return;
+        }
+        stage.setOnCloseRequest(event -> {
+            if (!saveBeforeClose(manager, scenes)) {
+                event.consume();
+            }
+        });
         stage.show();
+        if (!warnings.isEmpty()) {
+            warnings.forEach(LOGGER::warning);
+            // 等登入視窗畫好再跳出提示。
+            Platform.runLater(() -> scenes.showLoadWarnings(warnings));
+        }
+    }
+
+    /** 把錯誤記錄到 data/campus.log；沒預料到的錯誤也要告訴使用者，不能默默失敗。 */
+    private void openLog(Path directory, SceneManager scenes) throws IOException {
+        logFile = new FileHandler(directory.resolve("campus.log").toString().replace("%", "%%"),
+                LOG_LIMIT_BYTES, 1, true);
+        logFile.setEncoding("UTF-8");
+        logFile.setFormatter(new SimpleFormatter());
+        LOGGER.addHandler(logFile);
+        Thread.currentThread().setUncaughtExceptionHandler((thread, error) -> {
+            LOGGER.log(Level.SEVERE, "未預期的錯誤", error);
+            // 錯誤可能發生在畫面排版途中，這時不能直接開視窗。
+            Platform.runLater(() -> scenes.showError("發生未預期的錯誤，詳細內容已記錄在 data/campus.log。"));
+        });
+    }
+
+    /** 關閉前再存一次；存檔失敗時由使用者決定要不要離開。 */
+    private static boolean saveBeforeClose(EventManager manager, SceneManager scenes) {
+        try {
+            manager.save();
+            return true;
+        } catch (IOException e) {
+            LOGGER.log(Level.SEVERE, "關閉前存檔失敗", e);
+            return scenes.confirm("關閉前存檔失敗，仍然要離開嗎？\n\n" + e.getMessage());
+        }
+    }
+
+    @Override
+    public void stop() throws IOException {
+        if (logFile != null) {
+            LOGGER.removeHandler(logFile);
+            logFile.close();
+        }
+        storage.close();
     }
 
     public static void main(String[] args) {

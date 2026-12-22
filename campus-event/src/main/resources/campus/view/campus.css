@@ -1,0 +1,65 @@
+.root {
+    -fx-font-family: "Microsoft JhengHei UI";
+    -fx-font-size: 14px;
+    -fx-base: #eef2f0;
+    -fx-background: #f5f7f6;
+    -fx-accent: #1e6b52;
+    -fx-focus-color: #1e6b52;
+    -fx-faint-focus-color: #1e6b5222;
+    -campus-green: #1e6b52;
+    -campus-ink: #1d2a26;
+    -campus-muted: #5b6b65;
+    -campus-line: #d5ddd9;
+}
+
+.label { -fx-text-fill: -campus-ink; }
+.label.hint, .label.field-label { -fx-text-fill: -campus-muted; }
+.label.error { -fx-text-fill: #b3261e; }
+.label.registered { -fx-text-fill: -campus-green; -fx-font-weight: bold; }
+
+.button { -fx-padding: 7 16; -fx-background-radius: 5; -fx-cursor: hand; }
+.button.primary { -fx-background-color: -campus-green; -fx-text-fill: white; -fx-font-weight: bold; }
+.button.primary:hover { -fx-background-color: #175541; }
+.button.danger { -fx-background-color: #b3261e; -fx-text-fill: white; -fx-font-weight: bold; }
+.button.danger:hover { -fx-background-color: #8f1d17; }
+.button.primary:focused, .button.danger:focused {
+    -fx-border-color: -campus-ink; -fx-border-radius: 5; -fx-border-width: 2;
+}
+
+.text-field { -fx-padding: 7 10; }
+
+/* 登入 */
+.login-page { -fx-background-color: -campus-green; -fx-padding: 24; }
+.login-card { -fx-background-color: white; -fx-background-radius: 10; -fx-padding: 32; -fx-spacing: 10; }
+.login-title { -fx-font-size: 24px; -fx-font-weight: bold; }
+
+/* 主畫面 */
+.header { -fx-background-color: -campus-green; -fx-padding: 12 20; -fx-spacing: 16; -fx-alignment: center-left; }
+.header .label { -fx-text-fill: white; }
+.header .header-title { -fx-font-size: 18px; -fx-font-weight: bold; }
+.tab-pane { -fx-tab-min-width: 90; -fx-tab-min-height: 32; }
+.tab-body { -fx-padding: 14 16 16 16; -fx-spacing: 12; }
+.side-panel {
+    -fx-background-color: white; -fx-border-color: transparent transparent transparent -campus-line;
+    -fx-padding: 20; -fx-spacing: 12; -fx-min-width: 320; -fx-pref-width: 320; -fx-max-width: 320;
+}
+.side-panel .scroll-pane, .side-panel .scroll-pane > .viewport {
+    -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0;
+}
+.side-panel .scroll-pane > .viewport > * { -fx-background-color: white; }
+.detail-title { -fx-font-size: 20px; -fx-font-weight: bold; }
+
+/* 表格 */
+.table-view { -fx-fixed-cell-size: 38; }
+.table-view .column-header .label { -fx-alignment: center-left; }
+.table-cell { -fx-alignment: center-left; -fx-padding: 0 10; }
+
+/* 活動狀態 */
+.badge { -fx-background-radius: 10; -fx-padding: 2 10; -fx-font-size: 12px; -fx-font-weight: bold; }
+.badge.status-open { -fx-background-color: #d9eee4; -fx-text-fill: #14513d; }
+.badge.status-full { -fx-background-color: #fbe6c5; -fx-text-fill: #6b4300; }
+.badge.status-ongoing { -fx-background-color: #d7e6fa; -fx-text-fill: #173f73; }
+.badge.status-ended { -fx-background-color: #e3e6e5; -fx-text-fill: #46504c; }
+
+/* 表單 */
+.form-page { -fx-padding: 24; -fx-spacing: 24; }
