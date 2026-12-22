@@ -1,6 +1,5 @@
 package campus.view;
 
-import campus.model.Event;
 import javafx.fxml.FXML;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
@@ -15,6 +14,8 @@ public class EventDetailController {
     private ScrollPane content;
     @FXML
     private Label titleLabel;
+    @FXML
+    private Label sourceLabel;
     @FXML
     private Label statusLabel;
     @FXML
@@ -33,20 +34,21 @@ public class EventDetailController {
     private Label descriptionLabel;
 
     /** 顯示活動；傳入 null 時顯示提示文字。 */
-    void show(Event event) {
-        content.setVisible(event != null);
-        emptyLabel.setVisible(event == null);
-        if (event == null) {
+    void show(EventItem item) {
+        content.setVisible(item != null);
+        emptyLabel.setVisible(item == null);
+        if (item == null) {
             return;
         }
-        titleLabel.setText(event.getTitle());
-        EventFormat.applyStatus(statusLabel, event.getStatus());
-        startLabel.setText(EventFormat.DATE_TIME.format(event.getStartTime()));
-        endLabel.setText(EventFormat.DATE_TIME.format(event.getEndTime()));
-        locationLabel.setText(event.getLocation());
-        organizerLabel.setText(event.getOrganizer().getName());
-        capacityLabel.setText(EventFormat.capacity(event));
-        EventFormat.applyCapacity(capacityBar, event);
-        descriptionLabel.setText(event.getDescription().isEmpty() ? "（沒有說明）" : event.getDescription());
+        titleLabel.setText(item.title());
+        EventFormat.applySource(sourceLabel, item);
+        EventFormat.applyStatus(statusLabel, item);
+        startLabel.setText(EventFormat.DATE_TIME.format(item.startTime()));
+        endLabel.setText(item.endTime() == null ? "請見官方頁面" : EventFormat.DATE_TIME.format(item.endTime()));
+        locationLabel.setText(item.location());
+        organizerLabel.setText(item.organizer());
+        capacityLabel.setText(item.capacity());
+        EventFormat.applyCapacity(capacityBar, item);
+        descriptionLabel.setText(item.description());
     }
 }

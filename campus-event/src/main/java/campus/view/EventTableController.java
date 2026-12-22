@@ -1,14 +1,15 @@
 package campus.view;
 
 import campus.model.Event;
-import campus.model.EventStatus;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.fxml.FXML;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.TableCell;
@@ -22,39 +23,36 @@ import javafx.scene.layout.VBox;
 /** 活動表格，學生和主辦者的四個分頁共用。 */
 public class EventTableController {
 
+    private static final double TWO_LINES_HEIGHT = 42;
+
     @FXML
-    private TableView<Event> table;
+    private TableView<EventItem> table;
     @FXML
-    private TableColumn<Event, String> titleColumn;
+    private TableColumn<EventItem, String> titleColumn;
     @FXML
-    private TableColumn<Event, LocalDateTime> startColumn;
+    private TableColumn<EventItem, LocalDateTime> startColumn;
     @FXML
-    private TableColumn<Event, String> locationColumn;
+    private TableColumn<EventItem, String> locationColumn;
     @FXML
-    private TableColumn<Event, String> organizerColumn;
+    private TableColumn<EventItem, String> organizerColumn;
     @FXML
-    private TableColumn<Event, Integer> capacityColumn;
+    private TableColumn<EventItem, Integer> capacityColumn;
     @FXML
-    private TableColumn<Event, EventStatus> statusColumn;
+    private TableColumn<EventItem, EventItem> statusColumn;
 
     @FXML
     private void initialize() {
-        bind(titleColumn, Event::getTitle);
-        bind(startColumn, Event::getStartTime);
-        bind(locationColumn, Event::getLocation);
-        bind(organizerColumn, event -> event.getOrganizer().getName());
-        bind(capacityColumn, event -> event.getParticipants().size());
-        bind(statusColumn, Event::getStatus);
+        bind(titleColumn, EventItem::title);
+        bind(startColumn, EventItem::startTime);
+        bind(locationColumn, EventItem::location);
+        bind(organizerColumn, EventItem::organizer);
+        bind(capacityColumn, EventItem::participants);
+        bind(statusColumn, Function.identity());
+        statusColumn.setComparator(Comparator.comparing(EventItem::status));
 
-        titleColumn.setCellFactory(column -> new TableCell<>() {
-            @Override
-            protected void updateItem(String title, boolean empty) {
-                super.updateItem(title, empty);
-                setText(empty ? null : title);
-                // 標題太長會被截斷，停留時顯示全文。
-                setTooltip(empty ? null : new Tooltip(title));
-            }
-        });
+        titleColumn.setCellFactory(column -> new TitleCell());
+        locationColumn.setCellFactory(column -> new WrappingCell());
+        organizerColumn.setCellFactory(column -> new WrappingCell());
         startColumn.setCellFactory(column -> new StartTimeCell());
         capacityColumn.setCellFactory(column -> new CapacityCell());
         statusColumn.setCellFactory(column -> new TableCell<>() {
@@ -66,17 +64,17 @@ public class EventTableController {
             }
 
             @Override
-            protected void updateItem(EventStatus status, boolean empty) {
-                super.updateItem(status, empty);
+            protected void updateItem(EventItem item, boolean empty) {
+                super.updateItem(item, empty);
                 if (!empty) {
-                    EventFormat.applyStatus(badge, status);
+                    EventFormat.applyStatus(badge, item);
                 }
                 setGraphic(empty ? null : badge);
             }
         });
     }
 
-    private static <T> void bind(TableColumn<Event, T> column, Function<Event, T> getter) {
+    private static <T> void bind(TableColumn<EventItem, T> column, Function<EventItem, T> getter) {
         column.setCellValueFactory(row -> new ReadOnlyObjectWrapper<>(getter.apply(row.getValue())));
     }
 
@@ -88,26 +86,89 @@ public class EventTableController {
     }
 
     /** 換上新的資料，並保留原本的選取和排序。 */
-    void show(List<Event> events) {
-        Event selected = getSelected();
-        table.getItems().setAll(events);
+    void show(List<EventItem> items) {
+        EventItem selected = getSelected();
+        table.getItems().setAll(items);
         table.sort();
         // 活動物件沒有換，但人數和狀態可能變了，要重畫儲存格。
         table.refresh();
-        if (selected != null && events.contains(selected)) {
-            table.getSelectionModel().select(selected);
-        } else {
-            table.getSelectionModel().clearSelection();
-        }
+        // 官方活動每次讀取都是新的物件，所以用編號找回原本選取的那一場。
+        items.stream().filter(item -> selected != null && item.key().equals(selected.key())).findFirst()
+                .ifPresentOrElse(table.getSelectionModel()::select, table.getSelectionModel()::clearSelection);
+    }
+
+    /** 換上本系統的活動。 */
+    void showEvents(List<Event> events) {
+        show(events.stream().<EventItem>map(EventItem.Local::new).toList());
     }
 
     /** 目前選取的活動；沒有選取時是 null。 */
-    Event getSelected() {
+    EventItem getSelected() {
         return table.getSelectionModel().getSelectedItem();
     }
 
+    /** 目前選取的本系統活動；沒有選取，或選取的是官方活動時是 null。 */
+    Event getSelectedEvent() {
+        return getSelected() instanceof EventItem.Local item ? item.event() : null;
+    }
+
+    private static Label createTwoLineLabel() {
+        Label label = new Label();
+        label.setWrapText(true);
+        label.setMaxHeight(TWO_LINES_HEIGHT);
+        return label;
+    }
+
+    /** 最多兩行的文字；放不下時用「…」，停留可看全文。 */
+    private static final class WrappingCell extends TableCell<EventItem, String> {
+        private final Label content = createTwoLineLabel();
+
+        private WrappingCell() {
+            setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+        }
+
+        @Override
+        protected void updateItem(String text, boolean empty) {
+            super.updateItem(text, empty);
+            setText(empty ? null : text);
+            content.setText(text);
+            setGraphic(empty ? null : content);
+            setTooltip(empty || text.isEmpty() ? null : new Tooltip(text));
+        }
+    }
+
+    /** 標題，下面標示活動來源。 */
+    private static final class TitleCell extends TableCell<EventItem, String> {
+        private final Label title = createTwoLineLabel();
+        private final Label source = new Label();
+        private final VBox content = new VBox(title, source);
+
+        private TitleCell() {
+            content.getStyleClass().add("card-title");
+            source.getStyleClass().add("source");
+            source.setMinWidth(Region.USE_PREF_SIZE);
+            source.setMinHeight(Region.USE_PREF_SIZE);
+            // 內容由 content 顯示；仍然設定文字，讓螢幕報讀軟體讀得到標題。
+            setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+        }
+
+        @Override
+        protected void updateItem(String text, boolean empty) {
+            super.updateItem(text, empty);
+            EventItem item = empty ? null : getTableRow().getItem();
+            setText(empty ? null : text);
+            // 標題太長會被截斷，停留時顯示全文。
+            setTooltip(empty ? null : new Tooltip(text));
+            title.setText(text);
+            if (item != null) {
+                EventFormat.applySource(source, item);
+            }
+            setGraphic(item == null ? null : content);
+        }
+    }
+
     /** 放大日期，旁邊放年月、星期和時間。 */
-    private static final class StartTimeCell extends TableCell<Event, LocalDateTime> {
+    private static final class StartTimeCell extends TableCell<EventItem, LocalDateTime> {
         private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("yyyy/MM");
         private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("E HH:mm", Locale.TAIWAN);
 
@@ -139,7 +200,7 @@ public class EventTableController {
     }
 
     /** 人數和進度條。儲存格的值是人數，點欄位標題時才會依數字大小排序。 */
-    private static final class CapacityCell extends TableCell<Event, Integer> {
+    private static final class CapacityCell extends TableCell<EventItem, Integer> {
         private final Label text = new Label();
         private final ProgressBar bar = new ProgressBar();
         private final VBox content = new VBox(text, bar);
@@ -152,12 +213,12 @@ public class EventTableController {
         @Override
         protected void updateItem(Integer count, boolean empty) {
             super.updateItem(count, empty);
-            Event event = empty ? null : getTableRow().getItem();
-            if (event != null) {
-                text.setText(EventFormat.capacity(event));
-                EventFormat.applyCapacity(bar, event);
+            EventItem item = empty ? null : getTableRow().getItem();
+            if (item != null) {
+                text.setText(item.capacity());
+                EventFormat.applyCapacity(bar, item);
             }
-            setGraphic(event == null ? null : content);
+            setGraphic(item == null ? null : content);
         }
     }
 }

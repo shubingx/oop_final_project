@@ -112,7 +112,7 @@ public class DemoApp extends MainApp {
         }
         robot = new Robot();
         captionText.setStyle("-fx-background-color: #17303aee; -fx-background-radius: 10; -fx-text-fill: white;"
-                + "-fx-font-family: 'Microsoft JhengHei UI'; -fx-font-size: 20px; -fx-padding: 12 26;");
+                + "-fx-font-family: 'Microsoft JhengHei UI'; -fx-font-size: 20px; -fx-padding: 8 22;");
         caption.getContent().add(captionText);
         Thread script = new Thread(this::runScript, "demo");
         script.setDaemon(true);
@@ -152,12 +152,27 @@ public class DemoApp extends MainApp {
         await("#searchField");
         pause(1);
 
-        say("② 點活動卡片，右邊顯示詳情");
+        say("② 雲科官方活動（即時讀取學校網站）和本系統活動並列");
+        expect("#officialStatus", "雲科活動更新於");
+        shot();
+        say("只看雲科官方；報名要前往官方頁面");
+        click("#officialSource");
+        waitUntil(() -> search(DemoApp::isOfficialTitle) != null, "應該有雲科官方活動");
+        String official = onFx(() -> ((TableCell<?, ?>) search(DemoApp::isOfficialTitle)).getText());
+        clickCard(official);
+        expect("#sourceLabel", "雲科官方");
+        check(onFx(() -> !find("#registerButton").isVisible()), "官方活動不可在本系統報名");
+        shot();
+        say("只看本系統的活動");
+        click("#localSource");
+        expect("#rangeLabel", "4 個活動");
+
+        say("③ 點活動卡片，右邊顯示詳情");
         clickCard("迎新晚會");
         expect("#descriptionLabel", "有表演,也有抽獎");
         shot();
 
-        say("③ 點月曆日期，只看那一天的活動");
+        say("④ 點月曆日期，只看那一天的活動");
         click("#day-" + LocalDate.now().plusDays(5));
         expect("#rangeLabel", "1 個活動");
         shot();
@@ -167,12 +182,12 @@ public class DemoApp extends MainApp {
         click("#allButton");
         expect("#rangeLabel", "4 個活動");
 
-        say("④ 搜尋「java」");
+        say("⑤ 搜尋「java」");
         fill("#searchField", "java");
         expect("#rangeLabel", "1 個活動");
         fill("#searchField", "");
 
-        say("⑤ 報名迎新晚會");
+        say("⑥ 報名迎新晚會");
         clickCard("迎新晚會");
         click("#registerButton");
         answer("報名成功");
@@ -182,12 +197,12 @@ public class DemoApp extends MainApp {
                 && this.<Button>find("#registerButton").getText().equals("已報名")), "已報名時按鈕應停用");
         shot();
 
-        say("⑥ 額滿的活動不能報名");
+        say("⑦ 額滿的活動不能報名");
         clickCard("職涯小講座");
         expect("#statusLabel", "額滿");
         check(onFx(() -> find("#registerButton").isDisabled()), "額滿時報名按鈕應停用");
 
-        say("⑦ 再報名 Java 工作坊，然後取消");
+        say("⑧ 再報名 Java 工作坊，然後取消");
         clickCard("Java 工作坊");
         click("#registerButton");
         answer("報名成功");
@@ -198,7 +213,7 @@ public class DemoApp extends MainApp {
         answer("確定要取消");
         answer("已取消報名");
 
-        say("⑧ 登出，換主辦者登入；先故意打錯密碼");
+        say("⑨ 登出，換主辦者登入；先故意打錯密碼");
         click("#logoutButton");
         fill("#idField", "T001");
         fill("#passwordField", "wrong");
@@ -209,13 +224,13 @@ public class DemoApp extends MainApp {
         click("#loginButton");
         await("#createButton", "#tabs");
 
-        say("⑨ 我的活動：名單裡有剛才報名的王小明");
+        say("⑩ 我的活動：名單裡有剛才報名的王小明");
         clickTab(1);
         clickCard("迎新晚會");
         expect("#participantTitle", "2 人");
         shot();
 
-        say("⑩ 建立活動；沒填標題會被擋下");
+        say("⑪ 建立活動；沒填標題會被擋下");
         click("#createButton");
         await("#titleField");
         click("#saveButton");
@@ -232,7 +247,7 @@ public class DemoApp extends MainApp {
         click("#saveButton");
         answer("活動已建立");
 
-        say("⑪ 編輯剛建立的活動");
+        say("⑫ 編輯剛建立的活動");
         clickCard("校園路跑");
         click("#editButton");
         await("#titleField");
@@ -242,11 +257,16 @@ public class DemoApp extends MainApp {
         expect("#locationLabel", "田徑場");
         shot();
 
-        say("⑫ 檢查資料已寫進檔案");
+        say("⑬ 檢查資料已寫進檔案");
         check(Files.readString(data.resolve("events.csv")).contains("E005,校園路跑,田徑場,"), "events.csv 應有新活動");
         List<String> registrations = Files.readAllLines(data.resolve("registrations.csv"));
         check(registrations.contains("E001,S001") && !registrations.contains("E004,S001"), "registrations.csv 不正確");
         pause(1);
+    }
+
+    private static boolean isOfficialTitle(Node node) {
+        return node.getStyleClass().contains("title-column") && node instanceof TableCell<?, ?> cell
+                && cell.getText() != null && node.lookup(".source-official") != null;
     }
 
     // ---- 操作 ----
@@ -260,7 +280,7 @@ public class DemoApp extends MainApp {
             captionText.applyCss();
             caption.sizeToScene();
             caption.setX(stage.getX() + (stage.getWidth() - caption.getWidth()) / 2);
-            caption.setY(stage.getY() + stage.getHeight() - 90);
+            caption.setY(stage.getY() + stage.getScene().getY() + 2);
             return null;
         });
         System.out.println(text);

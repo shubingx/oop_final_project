@@ -1,6 +1,7 @@
 package campus.official;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -49,8 +50,9 @@ class YuntechParserTest {
         assertEquals(List.of(95505L, 96886L, 96548L, 93865L, 96985L),
                 activities.stream().map(OfficialActivity::id).toList());
         assertEquals(new OfficialActivity(96886, "孫子兵法與國防韌性：職場談判應用語文思辨能力素養提升策略",
-                LocalDateTime.of(2026, 12, 23, 15, 0), "15:00 – 17:00", "人科一館 DH123 - 視聽教室",
-                "漢學應用研究所碩士班", "講座", RegistrationState.OPEN, "已報名 6 / 30", "報名截止 12/23 08:00",
+                LocalDateTime.of(2026, 12, 23, 15, 0),
+                LocalDateTime.of(2026, 12, 23, 17, 0), "人科一館 DH123 - 視聽教室",
+                "漢學應用研究所碩士班", "講座", RegistrationState.OPEN, 6, 30, "報名截止 12/23 08:00",
                 URI.create("https://webapp.yuntech.edu.tw/Activities/Activities/Details?activityID=96886")),
                 activities.get(1));
     }
@@ -62,6 +64,43 @@ class YuntechParserTest {
                 activities(page("activities.html")).stream().map(OfficialActivity::state).toList());
         assertEquals(RegistrationState.UNKNOWN,
                 activities(row("1", "brand-new", "2026-12-23T10:00", "活動")).get(0).state());
+    }
+
+    @Test
+    void 解析人數和結束時間() throws Exception {
+        List<OfficialActivity> activities = activities(page("activities.html"));
+        OfficialActivity full = activities.get(2);
+        assertEquals(List.of(5, 5), List.of(full.registered(), full.capacity()));
+        assertEquals(LocalDateTime.of(2026, 12, 24, 9, 0), full.endTime());
+        OfficialActivity unlimited = activities.get(3);
+        assertEquals(List.of(2, 0), List.of(unlimited.registered(), unlimited.capacity()));
+
+        String row = row("1", "open", "2026-12-23T08:00", "活動");
+        assertEquals(LocalDateTime.of(2027, 1, 24, 17, 0), endOf(row, "08:00 – 2027/01/24 17:00"));
+        assertNull(endOf(row, "08:00 – 07:00"));
+        assertNull(endOf(row, "整天"));
+        assertEquals(-1, activities(row).get(0).registered());
+    }
+
+    private static LocalDateTime endOf(String row, String when) throws IOException {
+        return activities(row.replace("</article>", "<p class=\"ya-when\">" + when + "</p></article>")).get(0).endTime();
+    }
+
+    @Test
+    void 依日期_是否結束和關鍵字篩選() throws Exception {
+        OfficialActivity activity = activities(page("activities.html")).get(2);
+        assertTrue(activity.occursBetween(TODAY, TODAY));
+        assertTrue(activity.occursBetween(LocalDate.of(2026, 12, 24), LocalDate.of(2027, 1, 1)));
+        assertFalse(activity.occursBetween(LocalDate.of(2026, 12, 25), LocalDate.of(2027, 1, 1)));
+        assertFalse(activity.occursBetween(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 6)));
+        assertFalse(activity.hasEnded(LocalDateTime.of(2026, 12, 24, 8, 59)));
+        assertTrue(activity.hasEnded(LocalDateTime.of(2026, 12, 24, 9, 0)));
+        OfficialActivity unknownEnd = activities(row("1", "open", "2026-12-23T08:00", "Java 講座")).get(0);
+        assertFalse(unknownEnd.hasEnded(LocalDateTime.of(2026, 12, 23, 23, 59)));
+        assertTrue(unknownEnd.hasEnded(LocalDateTime.of(2026, 12, 24, 0, 0)));
+        assertTrue(unknownEnd.matches(" java "));
+        assertTrue(activity.matches("諮商"));
+        assertFalse(activity.matches("java"));
     }
 
     @Test

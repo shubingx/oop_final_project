@@ -5,6 +5,7 @@
 <?import javafx.scene.control.ScrollPane?>
 <?import javafx.scene.layout.ColumnConstraints?>
 <?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
 
@@ -14,7 +15,10 @@
     <ScrollPane fx:id="content" fitToWidth="true" hbarPolicy="NEVER" visible="false">
         <VBox spacing="10">
             <Label fx:id="titleLabel" styleClass="detail-title" wrapText="true"/>
-            <Label fx:id="statusLabel" styleClass="badge"/>
+            <HBox alignment="CENTER_LEFT" spacing="8">
+                <Label fx:id="sourceLabel" styleClass="source"/>
+                <Label fx:id="statusLabel" styleClass="badge"/>
+            </HBox>
             <GridPane hgap="8" vgap="8">
                 <columnConstraints>
                     <ColumnConstraints minWidth="50"/>

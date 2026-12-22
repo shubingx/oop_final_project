@@ -33,6 +33,10 @@ final class YuntechParser {
     private static final Pattern CALENDAR_HREF =
             Pattern.compile("[?&]y=(\\d{4})&m=(\\d{1,2})&d=(\\d{1,2})&eventdatetime_id=(\\d{1,15})(?:&|$)");
     private static final Pattern TIMED_TITLE = Pattern.compile("(\\d{1,2}):(\\d{2})\\s+(.+)");
+    /** 「6 / 30」或「2 人」。 */
+    private static final Pattern COUNT = Pattern.compile("(\\d{1,7})\\s*(?:/\\s*(\\d{1,7})|人)");
+    private static final Pattern END = Pattern.compile(
+            "(?:–|至)\\s*(?:(?:(\\d{4})/)?(\\d{1,2})/(\\d{1,2})\\s+)?(\\d{1,2}):(\\d{2})$");
     private static final DateTimeFormatter SHORT_DATE = DateTimeFormatter.ofPattern("MM/dd");
 
     private YuntechParser() {
@@ -75,14 +79,34 @@ final class YuntechParser {
         try {
             long id = parseId(row.attr("data-id"));
             LocalDateTime start = LocalDateTime.parse(row.select("time.ya-dateblock").attr("datetime"));
-            return new OfficialActivity(id, title, start, text(row, ".ya-when"),
+            Matcher count = COUNT.matcher(text(row, ".ya-meter-t"));
+            boolean counted = count.find();
+            return new OfficialActivity(id, title, start, parseEnd(text(row, ".ya-when"), start, pageDate),
                     withoutPrefix(text(row, ".ya-meta-loc")), withoutPrefix(text(row, ".ya-meta-org")),
                     withoutPrefix(text(row, ".ya-meta-cls")), RegistrationState.of(row.attr("data-state")),
-                    clean(String.join(" ", row.select(".ya-meter-t > span").eachText())), withDates(text(row, ".ya-dl-long"), pageDate),
+                    counted ? Integer.parseInt(count.group(1)) : -1,
+                    counted && count.group(2) != null ? Integer.parseInt(count.group(2)) : 0,
+                    withDates(text(row, ".ya-dl-long"), pageDate),
                     URI.create(ACTIVITY_LINK + id));
         } catch (NumberFormatException | DateTimeException e) {
             return null;
         }
+    }
+
+    /** 從「10:00 – 12:00」「進行中，至 12/24 09:00」這類說明取出結束時間；看不出來時回傳 null。 */
+    private static LocalDateTime parseEnd(String when, LocalDateTime start, LocalDate pageDate) {
+        Matcher end = END.matcher(when);
+        if (!end.find()) {
+            return null;
+        }
+        LocalDate date = start.toLocalDate();
+        if (end.group(2) != null) {
+            // 網頁只在不是今年時才寫年份。
+            int year = end.group(1) == null ? pageDate.getYear() : Integer.parseInt(end.group(1));
+            date = LocalDate.of(year, Integer.parseInt(end.group(2)), Integer.parseInt(end.group(3)));
+        }
+        LocalDateTime time = date.atTime(Integer.parseInt(end.group(4)), Integer.parseInt(end.group(5)));
+        return time.isBefore(start) ? null : time;
     }
 
     /** 解析行事曆的月檢視；前後月份的日期不列入。 */

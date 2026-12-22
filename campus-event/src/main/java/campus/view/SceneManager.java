@@ -4,12 +4,15 @@ import campus.model.Event;
 import campus.model.Navigator;
 import campus.model.Organizer;
 import campus.model.Student;
+import campus.official.YuntechService;
 import campus.service.EventManager;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.URI;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
@@ -35,6 +38,8 @@ public class SceneManager implements Navigator {
 
     private final Stage stage;
     private final EventManager manager;
+    private final OfficialFeed feed;
+    private final Consumer<URI> browser;
     private ScreenController current;
 
     /** 可能因為權限、輸入或存檔而失敗的操作。 */
@@ -42,9 +47,14 @@ public class SceneManager implements Navigator {
         void run() throws IOException;
     }
 
-    public SceneManager(Stage stage, EventManager manager) {
+    /**
+     * @param browser 用瀏覽器開啟網址
+     */
+    public SceneManager(Stage stage, EventManager manager, YuntechService yuntech, Consumer<URI> browser) {
         this.stage = stage;
         this.manager = manager;
+        this.browser = browser;
+        feed = new OfficialFeed(yuntech, this::refresh);
         stage.setTitle(TITLE);
         // 螢幕比預設大小還小時，視窗不可超出畫面。
         Rectangle2D screen = Screen.getPrimary().getVisualBounds();
@@ -53,10 +63,36 @@ public class SceneManager implements Navigator {
         stage.setWidth(Math.min(1260, screen.getWidth()));
         stage.setHeight(Math.min(760, screen.getHeight()));
 
-        Timeline timer = new Timeline(new KeyFrame(REFRESH_INTERVAL, event -> current.refresh()));
+        Timeline timer = new Timeline(new KeyFrame(REFRESH_INTERVAL, event -> refresh()));
         timer.setCycleCount(Animation.INDEFINITE);
         timer.play();
-        stage.setOnHidden(event -> timer.stop());
+        stage.setOnHidden(event -> {
+            timer.stop();
+            feed.close();
+        });
+    }
+
+    /** 更新畫面；登入後才讀取雲科的活動。 */
+    private void refresh() {
+        if (manager.getCurrentUser() != null) {
+            feed.update(false);
+        }
+        current.refresh();
+    }
+
+    OfficialFeed getFeed() {
+        return feed;
+    }
+
+    /** 用瀏覽器開啟官方活動的頁面。 */
+    void openOfficialPage(EventItem item) {
+        if (item instanceof EventItem.Official official) {
+            openPage(official.activity().link());
+        }
+    }
+
+    void openPage(URI address) {
+        browser.accept(address);
     }
 
     // ---- 切換畫面 ----
@@ -89,6 +125,9 @@ public class SceneManager implements Navigator {
             stage.setScene(new Scene(root));
         } else {
             stage.getScene().setRoot(root);
+        }
+        if (manager.getCurrentUser() != null) {
+            feed.update(false);
         }
         current = loader.getController();
         current.open(this, manager);

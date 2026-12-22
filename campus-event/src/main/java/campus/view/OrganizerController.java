@@ -21,11 +21,15 @@ public class OrganizerController implements ScreenController {
     @FXML
     private TextField searchField;
     @FXML
+    private SourceBar sources;
+    @FXML
     private EventTableController allTableController;
     @FXML
     private EventTableController myTableController;
     @FXML
     private EventDetailController detailController;
+    @FXML
+    private Button officialButton;
     @FXML
     private VBox managePanel;
     @FXML
@@ -48,6 +52,7 @@ public class OrganizerController implements ScreenController {
         participantList.setPlaceholder(new Label("還沒有人報名"));
         allTableController.setUp("目前沒有符合的活動", this::showSelection);
         myTableController.setUp("你還沒有建立活動", this::showSelection);
+        sources.setUp(scenes.getFeed(), this::refresh);
         searchField.textProperty().addListener((observable, before, after) -> refresh());
         tabs.getSelectionModel().selectedIndexProperty()
                 .addListener((observable, before, after) -> showSelection());
@@ -56,8 +61,12 @@ public class OrganizerController implements ScreenController {
 
     @Override
     public void refresh() {
-        allTableController.show(manager.search(searchField.getText()));
-        myTableController.show(manager.listMyEvents());
+        String keyword = searchField.getText();
+        OfficialFeed feed = scenes.getFeed();
+        sources.showStatus(feed);
+        allTableController.show(sources.merge(manager.search(keyword), feed.getActivities(),
+                activity -> activity.matches(keyword)));
+        myTableController.showEvents(manager.listMyEvents());
         showSelection();
     }
 
@@ -66,9 +75,13 @@ public class OrganizerController implements ScreenController {
         boolean managing = tabs.getSelectionModel().getSelectedIndex() == 1;
         managePanel.setVisible(managing);
         managePanel.setManaged(managing);
-        detailController.show((managing ? myTableController : allTableController).getSelected());
+        EventItem selected = (managing ? myTableController : allTableController).getSelected();
+        detailController.show(selected);
+        boolean official = selected != null && selected.isOfficial();
+        officialButton.setVisible(official);
+        officialButton.setManaged(official);
 
-        Event mine = myTableController.getSelected();
+        Event mine = myTableController.getSelectedEvent();
         editButton.setDisable(mine == null || mine.hasStarted());
         exportButton.setDisable(mine == null);
         List<String> names = mine == null ? List.of() : manager.listParticipants(mine).stream()
@@ -82,6 +95,11 @@ public class OrganizerController implements ScreenController {
     }
 
     @FXML
+    private void openOfficial() {
+        scenes.openOfficialPage(allTableController.getSelected());
+    }
+
+    @FXML
     private void create() {
         scenes.showEventForm(null);
         refresh();
@@ -89,13 +107,13 @@ public class OrganizerController implements ScreenController {
 
     @FXML
     private void edit() {
-        scenes.showEventForm(myTableController.getSelected());
+        scenes.showEventForm(myTableController.getSelectedEvent());
         refresh();
     }
 
     @FXML
     private void export() {
-        Event event = myTableController.getSelected();
+        Event event = myTableController.getSelectedEvent();
         scenes.chooseCsvTarget(exportFileName(event.getTitle())).ifPresent(target -> scenes.attempt(() -> {
             manager.exportParticipants(event, target);
             scenes.showInfo("名單已匯出到\n" + target);

@@ -3,162 +3,35 @@ package campus.view;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import campus.Fixtures;
 import campus.MainApp;
-import campus.model.Event;
 import campus.model.EventStatus;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Predicate;
-import javafx.application.Application;
-import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
-import javafx.scene.control.ComboBox;
-import javafx.scene.control.DatePicker;
-import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
-import javafx.scene.control.Labeled;
 import javafx.scene.control.ListView;
 import javafx.scene.control.Spinner;
-import javafx.scene.control.TabPane;
 import javafx.scene.control.TableColumn;
-import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.stage.Stage;
 import javafx.stage.Window;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.testfx.api.FxRobot;
 import org.testfx.api.FxToolkit;
 import org.testfx.util.WaitForAsyncUtils;
 
 /** 啟動真正的程式，用滑鼠和鍵盤操作每個畫面。 */
 @Tag("ui")
-class CampusUiTest extends FxRobot {
-
-    @TempDir
-    Path dir;
-
-    private Application application;
-
-    @BeforeEach
-    void setUp() throws Exception {
-        Fixtures.writeUsers(dir);
-        LocalDateTime now = Fixtures.now();
-        Files.write(dir.resolve("events.csv"), List.of(
-                "id,title,location,startTime,endTime,capacity,organizerId,description",
-                "E001,迎新晚會,活動中心," + now.plusDays(9) + "," + now.plusDays(9).plusHours(3) + ",100,T001,有表演,也有抽獎",
-                "E002,小型講座,會議室," + now.plusDays(2) + "," + now.plusDays(2).plusHours(1) + ",1,T001,",
-                "E003,進行中展覽,藝廊," + now.minusHours(1) + "," + now.plusHours(5) + ",50,T002,",
-                "E004,結束的比賽,操場," + now.minusDays(2) + "," + now.minusDays(1) + ",50,T001,",
-                "E005,Java 工作坊,電腦教室," + now.plusDays(5) + "," + now.plusDays(5).plusHours(3) + ",30,T002,請自備筆電"));
-        Files.write(dir.resolve("registrations.csv"), List.of("eventId,studentId",
-                "E002,S002", "E003,S001", "E004,S001", "E001,S002"));
-        start();
-    }
-
-    @AfterEach
-    void tearDown() throws Exception {
-        stop();
-    }
-
-    private void start() throws Exception {
-        System.setProperty("campus.data.dir", dir.toString());
-        FxToolkit.registerPrimaryStage();
-        application = FxToolkit.setupApplication(MainApp.class);
-        WaitForAsyncUtils.waitForFxEvents();
-    }
-
-    private void stop() throws Exception {
-        release(new KeyCode[0]);
-        FxToolkit.cleanupStages();
-        FxToolkit.cleanupApplication(application);
-    }
-
-    // ---- 操作輔助 ----
-
-    private void login(String id, String password) throws Exception {
-        clickOn("#idField").write(id);
-        clickOn("#passwordField").write(password);
-        clickOn("#loginButton");
-        WaitForAsyncUtils.waitFor(20, TimeUnit.SECONDS, () -> {
-            Node field = lookup("#idField").tryQuery().orElse(null);
-            return field == null || !((Label) lookup("#errorLabel").query()).getText().isEmpty();
-        });
-        WaitForAsyncUtils.waitForFxEvents();
-    }
-
-    private void loginAs(String id) throws Exception {
-        login(id, Fixtures.PASSWORD);
-        assertNull(lookup("#idField").tryQuery().orElse(null), "應該已離開登入畫面");
-    }
-
-    private void openTab(int index) {
-        interact(() -> ((TabPane) lookup("#tabs").query()).getSelectionModel().select(index));
-    }
-
-    private TableView<Event> table() {
-        TabPane tabs = lookup("#tabs").queryAs(TabPane.class);
-        return from(tabs.getSelectionModel().getSelectedItem().getContent()).lookup(".table-view").queryTableView();
-    }
-
-    private List<String> titles() {
-        return table().getItems().stream().map(Event::getTitle).toList();
-    }
-
-    private void select(String title) {
-        Predicate<Node> isTitleCell = node -> node instanceof Labeled cell
-                && title.equals(cell.getText()) && cell.isVisible();
-        clickOn(from(table()).lookup(isTitleCell).<Node>query());
-    }
-
-    private boolean disabled(String button) {
-        return lookup(button).query().isDisabled();
-    }
-
-    /** 確認目前跳出的訊息，並按下指定按鈕。 */
-    private void answer(String expected, ButtonType button) {
-        WaitForAsyncUtils.waitForFxEvents();
-        DialogPane pane = lookup(".dialog-pane").queryAs(DialogPane.class);
-        assertTrue(pane.getContentText().contains(expected), pane.getContentText());
-        clickOn(pane.lookupButton(button));
-        WaitForAsyncUtils.waitForFxEvents();
-    }
-
-    private void fillForm(String title, LocalDate startDate, LocalTime startTime,
-                          LocalDate endDate, LocalTime endTime, String capacity) {
-        interact(() -> {
-            ((TextField) lookup("#titleField").query()).setText(title);
-            ((TextField) lookup("#locationField").query()).setText("禮堂");
-            ((DatePicker) lookup("#startDate").query()).setValue(startDate);
-            this.<ComboBox<LocalTime>>node("#startTime").setValue(startTime);
-            ((DatePicker) lookup("#endDate").query()).setValue(endDate);
-            this.<ComboBox<LocalTime>>node("#endTime").setValue(endTime);
-        });
-        clickOn(this.<Spinner<Integer>>node("#capacitySpinner").getEditor());
-        push(KeyCode.CONTROL, KeyCode.A);
-        push(KeyCode.DELETE);
-        write(capacity);
-    }
-
-    @SuppressWarnings("unchecked")
-    private <T extends Node> T node(String query) {
-        return (T) lookup(query).query();
-    }
+class CampusUiTest extends UiTestBase {
 
     // ---- 登入 ----
 
@@ -299,7 +172,7 @@ class CampusUiTest extends FxRobot {
         YearMonth month = YearMonth.now();
         assertEquals(4, titles().size());
         List<String> expected = table().getItems().stream()
-                .filter(event -> YearMonth.from(event.getStartTime()).equals(month)).map(Event::getTitle).toList();
+                .filter(event -> YearMonth.from(event.startTime()).equals(month)).map(EventItem::title).toList();
         clickOn("#monthButton");
         assertEquals(expected, titles());
         assertTrue(titles().contains("進行中展覽"));

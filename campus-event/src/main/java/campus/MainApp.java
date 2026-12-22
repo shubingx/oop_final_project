@@ -1,9 +1,11 @@
 package campus;
 
+import campus.official.YuntechService;
 import campus.service.EventManager;
 import campus.storage.FileManager;
 import campus.view.SceneManager;
 import java.io.IOException;
+import java.net.URI;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,7 +37,8 @@ public class MainApp extends Application {
         Path directory = Path.of(System.getProperty(DATA_DIR_PROPERTY, "data")).toAbsolutePath();
         storage = new FileManager(directory);
         EventManager manager = new EventManager(storage);
-        SceneManager scenes = new SceneManager(stage, manager);
+        SceneManager scenes = new SceneManager(stage, manager,
+                createYuntechService(directory.resolve("cache")), this::browse);
         stage.getIcons().add(new Image(MainApp.class.getResource("view/icon.png").toExternalForm()));
         scenes.showLogin();
 
@@ -65,6 +68,16 @@ public class MainApp extends Application {
             // 等登入視窗畫好再跳出提示。
             Platform.runLater(() -> scenes.showLoadWarnings(warnings));
         }
+    }
+
+    /** 測試時會換成假的來源。 */
+    protected YuntechService createYuntechService(Path cache) {
+        return new YuntechService(cache);
+    }
+
+    /** 用系統預設的瀏覽器開啟網頁。 */
+    protected void browse(URI address) {
+        getHostServices().showDocument(address.toString());
     }
 
     /** 把錯誤記錄到 data/campus.log；沒預料到的錯誤也要告訴使用者，不能默默失敗。 */

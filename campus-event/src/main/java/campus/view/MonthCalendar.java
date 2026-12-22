@@ -11,6 +11,7 @@ import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 import javafx.geometry.HPos;
 import javafx.scene.control.Button;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
@@ -34,6 +35,7 @@ public class MonthCalendar extends VBox {
     private LocalDate selected;
     private ToIntFunction<LocalDate> eventCount = day -> 0;
     private Predicate<LocalDate> mine = day -> false;
+    private Predicate<LocalDate> scheduled = day -> false;
     private Consumer<LocalDate> onSelect = day -> { };
 
     public MonthCalendar() {
@@ -72,6 +74,10 @@ public class MonthCalendar extends VBox {
         }
         for (int i = 0; i < WEEKS * DAYS_PER_WEEK; i++) {
             Button day = new Button();
+            Region dot = new Region();
+            dot.getStyleClass().add("schedule-dot");
+            day.setGraphic(dot);
+            day.setContentDisplay(ContentDisplay.BOTTOM);
             days.add(day);
             grid.add(day, i % DAYS_PER_WEEK, 1 + i / DAYS_PER_WEEK);
         }
@@ -81,18 +87,25 @@ public class MonthCalendar extends VBox {
     /**
      * 設定日期的標示方式。
      *
-     * @param counter 某一天有幾個活動
-     * @param isMine  某一天是否有自己報名的活動
+     * @param counter     某一天有幾個活動
+     * @param isMine      某一天是否有自己報名的活動
+     * @param hasSchedule 某一天是否有校務日程
      */
-    void setUp(ToIntFunction<LocalDate> counter, Predicate<LocalDate> isMine) {
+    void setUp(ToIntFunction<LocalDate> counter, Predicate<LocalDate> isMine, Predicate<LocalDate> hasSchedule) {
         eventCount = counter;
         mine = isMine;
+        scheduled = hasSchedule;
         refresh();
     }
 
     /** 設定選取改變時要做的事；取消選取時傳入 null。 */
     void setOnSelect(Consumer<LocalDate> action) {
         onSelect = action;
+    }
+
+    /** 目前顯示的月份。 */
+    YearMonth getMonth() {
+        return month;
     }
 
     /** 目前選取的日期；沒有選取時是 null。 */
@@ -132,10 +145,12 @@ public class MonthCalendar extends VBox {
     private void update(Button button, LocalDate day) {
         int count = eventCount.applyAsInt(day);
         boolean isMine = mine.test(day);
+        boolean hasSchedule = scheduled.test(day);
+        button.getGraphic().setVisible(hasSchedule);
         button.setId("day-" + day);
         button.setText(String.valueOf(day.getDayOfMonth()));
         button.setAccessibleText(SPOKEN_DAY.format(day) + "，" + count + " 個活動"
-                + (isMine ? "，有已報名的活動" : ""));
+                + (isMine ? "，有已報名的活動" : "") + (hasSchedule ? "，有校務日程" : ""));
         button.setOnAction(event -> select(day));
 
         List<String> styles = new ArrayList<>(List.of("button", "day"));

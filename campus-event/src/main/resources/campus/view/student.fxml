@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <?import campus.view.MonthCalendar?>
+<?import campus.view.SourceBar?>
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.RadioButton?>
+<?import javafx.scene.control.ScrollPane?>
 <?import javafx.scene.control.Tab?>
 <?import javafx.scene.control.TabPane?>
 <?import javafx.scene.control.TextField?>
@@ -39,7 +41,15 @@
                             <Label text="有活動"/>
                             <Region styleClass="legend-mine"/>
                             <Label text="已報名"/>
+                            <Region styleClass="schedule-dot"/>
+                            <Label text="校務日程"/>
                         </HBox>
+                        <VBox styleClass="schedule" VBox.vgrow="ALWAYS">
+                            <Label fx:id="scheduleTitle" styleClass="schedule-title"/>
+                            <ScrollPane fitToWidth="true" hbarPolicy="NEVER" VBox.vgrow="ALWAYS">
+                                <VBox fx:id="scheduleList"/>
+                            </ScrollPane>
+                        </VBox>
                     </VBox>
                     <VBox styleClass="browse-list" HBox.hgrow="ALWAYS">
                         <HBox alignment="CENTER_LEFT" spacing="12">
@@ -54,6 +64,7 @@
                             </HBox>
                             <TextField fx:id="searchField" promptText="搜尋標題、地點、說明或主辦者" HBox.hgrow="ALWAYS"/>
                         </HBox>
+                        <SourceBar fx:id="sources"/>
                         <Label fx:id="rangeLabel" styleClass="range-title"/>
                         <fx:include fx:id="eventsTable" source="event-table.fxml" VBox.vgrow="ALWAYS"/>
                     </VBox>
@@ -71,6 +82,8 @@
             <fx:include fx:id="detail" source="event-detail.fxml" VBox.vgrow="ALWAYS"/>
             <Label fx:id="registeredLabel" styleClass="registered" text="你已報名這個活動"/>
             <Button fx:id="registerButton" maxWidth="Infinity" onAction="#register" styleClass="primary" text="報名"/>
+            <Button fx:id="officialButton" maxWidth="Infinity" onAction="#openOfficial" styleClass="official"
+                    text="前往官方報名 ↗"/>
             <Button fx:id="cancelButton" maxWidth="Infinity" onAction="#cancel" styleClass="danger" text="取消報名"/>
         </VBox>
     </right>

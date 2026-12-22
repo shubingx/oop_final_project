@@ -9,6 +9,7 @@
     -campus-muted: #546770;
     -campus-line: #d3dde3;
     -campus-red: #b3322d;
+    -campus-blue: #24508f;
 
     -fx-font-family: "Microsoft JhengHei UI";
     -fx-font-size: 14px;
@@ -138,7 +139,7 @@
 .weekday { -fx-font-size: 12px; -fx-text-fill: -campus-muted; -fx-padding: 0 0 4 0; }
 .calendar .day {
     -fx-min-width: 30; -fx-pref-width: 30; -fx-max-width: 30; -fx-min-height: 32; -fx-pref-height: 32; -fx-max-height: 32;
-    -fx-padding: 0; -fx-font-size: 13px; -fx-background-color: transparent; -fx-background-insets: 0; -fx-background-radius: 8;
+    -fx-padding: 0; -fx-font-size: 13px; -fx-graphic-text-gap: 0; -fx-background-color: transparent; -fx-background-insets: 0; -fx-background-radius: 8;
 }
 .calendar .day.weekend { -fx-text-fill: -campus-red; }
 .calendar .day.has-event { -fx-background-color: -campus-teal-soft; -fx-text-fill: -campus-teal-dark; -fx-font-weight: bold; }
@@ -152,7 +153,7 @@
     -fx-text-fill: white; -fx-opacity: 1;
 }
 .legend { -fx-spacing: 6; -fx-alignment: center-left; -fx-padding: 0 0 0 8; }
-.legend .label { -fx-font-size: 12px; -fx-text-fill: -campus-muted; -fx-padding: 0 10 0 0; }
+.legend .label { -fx-font-size: 12px; -fx-text-fill: -campus-muted; -fx-padding: 0 6 0 0; }
 .legend-event, .legend-mine { -fx-min-width: 14; -fx-min-height: 14; -fx-max-height: 14; -fx-background-radius: 4; -fx-background-color: #a9dad7; }
 .legend-mine { -fx-background-color: -campus-amber; }
 
@@ -179,6 +180,29 @@
 .progress-bar > .track { -fx-background-color: #dde6eb; -fx-background-insets: 0; -fx-background-radius: 4; }
 .progress-bar > .bar { -fx-background-color: -campus-teal; -fx-background-insets: 0; -fx-background-radius: 4; -fx-padding: 0; }
 .progress-bar:full > .bar { -fx-background-color: -campus-amber; }
+
+/* 活動來源：官方是深藍實心，本系統是空心，不只靠顏色區分 */
+.card-title { -fx-spacing: 5; -fx-alignment: center-left; }
+.card-title > .label { -fx-font-size: 15px; -fx-font-weight: bold; -fx-line-spacing: -2; }
+.source, .card-title > .source { -fx-background-radius: 5; -fx-border-radius: 5; -fx-padding: 1 7; -fx-font-size: 11px; -fx-font-weight: bold; }
+.source-official { -fx-background-color: -campus-blue; -fx-border-color: -campus-blue; -fx-text-fill: white; }
+.source-local { -fx-background-color: white; -fx-border-color: -campus-teal; -fx-text-fill: -campus-teal-dark; }
+.source-bar { -fx-spacing: 10; -fx-alignment: center-left; }
+.source-bar > .label { -fx-font-size: 12px; -fx-text-fill: -campus-muted; }
+.source-bar > .label.problem { -fx-text-fill: -campus-red; -fx-font-weight: bold; }
+.button.small { -fx-padding: 4 12; -fx-font-size: 12px; }
+.button.official { -fx-background-color: -campus-blue; -fx-background-insets: 0; -fx-text-fill: white; -fx-font-weight: bold; }
+.button.official:hover { -fx-background-color: #1b3f73; }
+.button.official:focused { -fx-background-color: -campus-amber, -campus-blue; -fx-background-insets: 0, 2; }
+
+/* 校務日程 */
+.schedule-dot { -fx-min-width: 5; -fx-max-width: 5; -fx-min-height: 5; -fx-max-height: 5; -fx-background-color: -campus-blue; -fx-background-radius: 3; }
+.calendar .day.selected .schedule-dot { -fx-background-color: white; }
+.schedule { -fx-spacing: 4; -fx-padding: 4 0 0 6; }
+.schedule-title { -fx-font-weight: bold; }
+.schedule .scroll-pane, .schedule .scroll-pane > .viewport { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; }
+.schedule .hyperlink { -fx-text-fill: -campus-blue; -fx-font-size: 13px; -fx-padding: 3 4; -fx-border-color: transparent; }
+.schedule .hyperlink:focused { -fx-border-color: -campus-blue; -fx-border-radius: 4; }
 
 /* 活動狀態 */
 .badge { -fx-background-radius: 11; -fx-padding: 3 10; -fx-font-size: 12px; -fx-font-weight: bold; }

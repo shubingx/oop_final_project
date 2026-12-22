@@ -1,9 +1,6 @@
 package campus.view;
 
-import campus.model.Event;
-import campus.model.EventStatus;
 import java.time.format.DateTimeFormatter;
-import java.util.Locale;
 import javafx.css.PseudoClass;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
@@ -18,20 +15,26 @@ final class EventFormat {
     private EventFormat() {
     }
 
-    static String capacity(Event event) {
-        return event.getParticipants().size() + "／" + event.getCapacity();
-    }
-
     /** 讓進度條顯示報名比例，額滿時換成黃橘色。 */
-    static void applyCapacity(ProgressBar bar, Event event) {
-        bar.setProgress(Math.min(1, (double) event.getParticipants().size() / event.getCapacity()));
-        bar.pseudoClassStateChanged(FULL, event.isFull());
+    static void applyCapacity(ProgressBar bar, EventItem item) {
+        bar.setProgress(item.progress());
+        bar.pseudoClassStateChanged(FULL, item.isFull());
     }
 
     /** 把標籤設成狀態文字和對應的顏色。 */
-    static void applyStatus(Label label, EventStatus status) {
-        label.setText(status.getLabel());
-        label.getStyleClass().removeIf(name -> name.startsWith("status-"));
-        label.getStyleClass().add("status-" + status.name().toLowerCase(Locale.ROOT));
+    static void applyStatus(Label label, EventItem item) {
+        label.setText(item.status());
+        replaceStyle(label, "status-", item.statusStyle());
+    }
+
+    /** 把標籤設成活動來源。 */
+    static void applySource(Label label, EventItem item) {
+        label.setText(item.source());
+        replaceStyle(label, "source-", item.isOfficial() ? "source-official" : "source-local");
+    }
+
+    private static void replaceStyle(Label label, String prefix, String style) {
+        label.getStyleClass().removeIf(name -> name.startsWith(prefix));
+        label.getStyleClass().add(style);
     }
 }

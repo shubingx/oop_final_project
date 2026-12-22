@@ -3,6 +3,8 @@ package campus.view;
 import campus.model.Event;
 import campus.model.EventStatus;
 import campus.model.RegisterResult;
+import campus.official.CalendarEntry;
+import campus.official.OfficialActivity;
 import campus.service.EventManager;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -12,17 +14,20 @@ import java.util.Locale;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.RadioButton;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.layout.VBox;
 
 /** 學生首頁：瀏覽、報名和取消活動。 */
 public class StudentController implements ScreenController {
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("M 月 d 日 EEEE", Locale.TAIWAN);
     private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("yyyy 年 M 月");
+    private static final DateTimeFormatter SHORT_DAY = DateTimeFormatter.ofPattern("M/d");
 
     @FXML
     private Label userLabel;
@@ -43,6 +48,12 @@ public class StudentController implements ScreenController {
     @FXML
     private Label rangeLabel;
     @FXML
+    private SourceBar sources;
+    @FXML
+    private Label scheduleTitle;
+    @FXML
+    private VBox scheduleList;
+    @FXML
     private EventTableController eventsTableController;
     @FXML
     private EventTableController registrationsTableController;
@@ -53,8 +64,11 @@ public class StudentController implements ScreenController {
     @FXML
     private Button registerButton;
     @FXML
+    private Button officialButton;
+    @FXML
     private Button cancelButton;
 
+    private List<CalendarEntry> shownSchedule;
     private SceneManager scenes;
     private EventManager manager;
 
@@ -65,7 +79,8 @@ public class StudentController implements ScreenController {
         userLabel.setText(manager.getCurrentUser().getName() + "（學生）");
         eventsTableController.setUp("目前沒有符合的活動", this::showSelection);
         registrationsTableController.setUp("你還沒有報名任何活動", this::showSelection);
-        calendar.setUp(this::countEvents, this::hasMyEvent);
+        sources.setUp(scenes.getFeed(), this::refresh);
+        calendar.setUp(this::countEvents, this::hasMyEvent, this::hasSchedule);
         calendar.setOnSelect(this::showRangeOf);
         searchField.textProperty().addListener((observable, before, after) -> refresh());
         tabs.getSelectionModel().selectedIndexProperty()
@@ -75,14 +90,54 @@ public class StudentController implements ScreenController {
 
     @Override
     public void refresh() {
+        sources.showStatus(scenes.getFeed());
         eventsTableController.show(findEvents());
         calendar.refresh();
-        registrationsTableController.show(manager.listMyRegistrations());
+        showSchedule();
+        registrationsTableController.showEvents(manager.listMyRegistrations());
         showSelection();
     }
 
+    /** 開放整學期的服務會讓每天都被標示，所以不計入長期的官方活動。 */
     private int countEvents(LocalDate day) {
-        return manager.search("", day, day).size();
+        return sources.merge(manager.search("", day, day), scenes.getFeed().getActivities(),
+                activity -> !activity.isLongRunning() && activity.occursBetween(day, day)).size();
+    }
+
+    private boolean hasSchedule(LocalDate day) {
+        // 月曆頭尾會露出前後月份的日期，不為了它們多讀取兩個月。
+        return YearMonth.from(day).equals(calendar.getMonth()) && !listSchedule(day).isEmpty();
+    }
+
+    private List<CalendarEntry> listSchedule(LocalDate day) {
+        List<CalendarEntry> entries = scenes.getFeed().getCalendar(YearMonth.from(day));
+        return entries == null ? List.of() : entries.stream().filter(entry -> entry.date().equals(day)).toList();
+    }
+
+    /** 在月曆下方列出選取日期的校務日程，沒有選取時列出今天的。 */
+    private void showSchedule() {
+        LocalDate day = calendar.getSelected() == null ? LocalDate.now() : calendar.getSelected();
+        boolean known = scenes.getFeed().getCalendar(YearMonth.from(day)) != null;
+        String title = SHORT_DAY.format(day) + " 校務日程" + (known ? "" : "（尚未取得）");
+        List<CalendarEntry> entries = listSchedule(day);
+        // 內容沒變就不重畫，定時更新時才不會打斷捲動和鍵盤焦點。
+        if (title.equals(scheduleTitle.getText()) && entries.equals(shownSchedule)) {
+            return;
+        }
+        scheduleTitle.setText(title);
+        shownSchedule = entries;
+        scheduleList.getChildren().clear();
+        if (known && entries.isEmpty()) {
+            Label empty = new Label("這天沒有日程");
+            empty.getStyleClass().add("hint");
+            scheduleList.getChildren().add(empty);
+        }
+        for (CalendarEntry entry : entries) {
+            Hyperlink link = new Hyperlink((entry.time() == null ? "" : entry.time() + "　") + entry.title());
+            link.setWrapText(true);
+            link.setOnAction(event -> scenes.openPage(entry.link()));
+            scheduleList.getChildren().add(link);
+        }
     }
 
     private boolean hasMyEvent(LocalDate day) {
@@ -90,28 +145,35 @@ public class StudentController implements ScreenController {
     }
 
     /** 依搜尋文字，加上月曆日期或「今日、本月、全部」篩選活動。 */
-    private List<Event> findEvents() {
+    private List<EventItem> findEvents() {
         String keyword = searchField.getText();
         LocalDate selected = calendar.getSelected();
         LocalDate today = LocalDate.now();
-        List<Event> events;
+        LocalDate from;
+        LocalDate to;
         String label;
         if (selected != null) {
-            events = manager.search(keyword, selected, selected);
+            from = selected;
+            to = selected;
             label = DAY.format(selected);
         } else if (todayButton.isSelected()) {
-            events = manager.search(keyword, today, today);
+            from = today;
+            to = today;
             label = DAY.format(today);
         } else if (monthButton.isSelected()) {
             YearMonth month = YearMonth.from(today);
-            events = manager.search(keyword, month.atDay(1), month.atEndOfMonth());
+            from = month.atDay(1);
+            to = month.atEndOfMonth();
             label = MONTH.format(month);
         } else {
-            events = manager.search(keyword);
+            from = LocalDate.MIN;
+            to = LocalDate.MAX;
             label = "所有活動";
         }
-        rangeLabel.setText(label + "・" + events.size() + " 個活動");
-        return events;
+        List<EventItem> items = sources.merge(manager.search(keyword, from, to), scenes.getFeed().getActivities(),
+                activity -> activity.matches(keyword) && activity.occursBetween(from, to));
+        rangeLabel.setText(label + "・" + items.size() + " 個活動");
+        return items;
     }
 
     /** 點月曆的日期後，取消「今日、本月、全部」的選取；取消日期時回到全部。 */
@@ -133,15 +195,21 @@ public class StudentController implements ScreenController {
         return tabs.getSelectionModel().getSelectedIndex() == 0;
     }
 
-    private Event getSelected() {
-        return (isBrowsing() ? eventsTableController : registrationsTableController).getSelected();
+    private EventTableController currentTable() {
+        return isBrowsing() ? eventsTableController : registrationsTableController;
     }
 
     /** 依目前分頁和選取的活動，更新詳情和按鈕。 */
     private void showSelection() {
-        Event event = getSelected();
-        detailController.show(event);
-        setShown(registerButton, isBrowsing());
+        EventItem item = currentTable().getSelected();
+        Event event = currentTable().getSelectedEvent();
+        detailController.show(item);
+        boolean official = item instanceof EventItem.Official;
+        setShown(officialButton, official);
+        if (item instanceof EventItem.Official officialItem) {
+            officialButton.setText(officialItem.isOpen() ? "前往官方報名 ↗" : "查看官方頁面 ↗");
+        }
+        setShown(registerButton, isBrowsing() && !official);
         setShown(cancelButton, !isBrowsing());
         boolean registered = event != null && event.getParticipants().contains(manager.getCurrentUser());
         setShown(registeredLabel, isBrowsing() && registered);
@@ -156,8 +224,13 @@ public class StudentController implements ScreenController {
     }
 
     @FXML
+    private void openOfficial() {
+        scenes.openOfficialPage(eventsTableController.getSelected());
+    }
+
+    @FXML
     private void register() {
-        Event event = getSelected();
+        Event event = currentTable().getSelectedEvent();
         scenes.attempt(() -> {
             RegisterResult result = manager.register(event);
             refresh();
@@ -172,7 +245,7 @@ public class StudentController implements ScreenController {
 
     @FXML
     private void cancel() {
-        Event event = getSelected();
+        Event event = currentTable().getSelectedEvent();
         if (!scenes.confirm("確定要取消報名「" + event.getTitle() + "」嗎？")) {
             return;
         }
