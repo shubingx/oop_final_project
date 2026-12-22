@@ -1,0 +1,31 @@
+package campus.official;
+
+/** 官方活動的報名狀態，對應活動報名系統網頁的 data-state。 */
+public enum RegistrationState {
+    OPEN("開放報名"),
+    INTERNAL("登入後報名"),
+    SOON("尚未開放"),
+    FULL("已額滿"),
+    CLOSED("報名截止"),
+    /** 學校新增了我們不認得的狀態時使用。 */
+    UNKNOWN("請見官方頁面");
+
+    private final String label;
+
+    RegistrationState(String label) {
+        this.label = label;
+    }
+
+    public String getLabel() {
+        return label;
+    }
+
+    static RegistrationState of(String value) {
+        for (RegistrationState state : values()) {
+            if (state.name().equalsIgnoreCase(value)) {
+                return state;
+            }
+        }
+        return UNKNOWN;
+    }
+}
