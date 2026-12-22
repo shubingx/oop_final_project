@@ -17,8 +17,8 @@
             fx:controller="campus.view.OrganizerController">
     <top>
         <HBox styleClass="header">
-            <ImageView fitHeight="34" fitWidth="34" smooth="true">
-                <Image requestedHeight="68" requestedWidth="68" smooth="true" url="@icon.png"/>
+            <ImageView fitHeight="30" fitWidth="30" smooth="true">
+                <Image requestedHeight="60" requestedWidth="60" smooth="true" url="@icon-mark.png"/>
             </ImageView>
             <Label styleClass="header-title" text="校園活動管理系統"/>
             <Region HBox.hgrow="ALWAYS"/>

@@ -3,7 +3,6 @@
     -campus-teal: #0c757b;
     -campus-teal-dark: #085a5f;
     -campus-teal-soft: #dff1f0;
-    -campus-mint: #1ab394;
     -campus-amber: #f2a51a;
     -campus-page: #f0f4f7;
     -campus-ink: #17303a;
@@ -68,7 +67,7 @@
 
 /* 登入 */
 .login-page { -fx-background-color: -campus-page; }
-.login-band { -fx-background-color: -campus-mint; -fx-min-height: 14; -fx-border-color: transparent transparent -campus-amber transparent; -fx-border-width: 0 0 3 0; }
+.login-band { -fx-background-color: -campus-teal; -fx-min-height: 14; }
 .login-card {
     -fx-background-color: white; -fx-background-radius: 18; -fx-padding: 36 36 32 36; -fx-spacing: 14;
     -fx-effect: dropshadow(gaussian, #17303a2e, 28, 0, 0, 8);
@@ -85,13 +84,12 @@
 .field-box .text-field { -fx-background-color: transparent; -fx-padding: 3 0; -fx-font-size: 16px; }
 
 /* 主畫面 */
-.header {
-    -fx-background-color: -campus-mint; -fx-padding: 10 20; -fx-spacing: 12; -fx-alignment: center-left;
-    -fx-border-color: transparent transparent -campus-amber transparent; -fx-border-width: 0 0 3 0;
-}
-.header .label { -fx-text-fill: #04302c; }
+.header { -fx-background-color: -campus-teal; -fx-padding: 11 20; -fx-spacing: 12; -fx-alignment: center-left; }
+.header .label { -fx-text-fill: white; }
 .header .header-title { -fx-font-size: 19px; -fx-font-weight: bold; }
-.header .button { -fx-background-color: #04302c55, #ffffffd9; }
+.header .button { -fx-background-color: #ffffff99, -campus-teal; -fx-text-fill: white; }
+.header .button:hover { -fx-background-color: white, -campus-teal-dark; }
+.header .button:focused { -fx-background-color: white, -campus-teal; }
 
 .tab-pane { -fx-tab-min-width: 84; -fx-tab-min-height: 38; }
 .tab-pane > .tab-header-area { -fx-padding: 6 16 0 16; }
