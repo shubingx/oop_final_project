@@ -304,17 +304,28 @@ public class FileManager implements AutoCloseable {
     /** 先寫暫存檔，確認完整後才取代原檔，避免寫到一半當掉而毀掉資料。 */
     private static void replace(Path target, String content) throws IOException {
         Path temporary = target.resolveSibling(target.getFileName() + ".tmp");
-        try (PrintWriter writer = new PrintWriter(temporary.toFile(), StandardCharsets.UTF_8)) {
+        try {
+            writeFully(temporary, content);
+            moveWithRetry(temporary, target);
+        } finally {
+            // 成功時暫存檔已經改名，這裡只會清掉失敗時留下的檔案。
+            if (Files.isRegularFile(temporary)) {
+                Files.delete(temporary);
+            }
+        }
+    }
+
+    private static void writeFully(Path path, String content) throws IOException {
+        try (PrintWriter writer = new PrintWriter(path.toFile(), StandardCharsets.UTF_8)) {
             writer.print(content);
             // PrintWriter 寫入失敗不會丟出例外，要主動檢查。
             if (writer.checkError()) {
-                throw new IOException("無法寫入 " + temporary.getFileName() + "，請確認磁碟空間");
+                throw new IOException("無法寫入 " + path.getFileName() + "，請確認磁碟空間");
             }
         }
-        try (FileChannel channel = FileChannel.open(temporary, StandardOpenOption.WRITE)) {
+        try (FileChannel channel = FileChannel.open(path, StandardOpenOption.WRITE)) {
             channel.force(true); // 確定寫進磁碟，斷電也不會留下空檔
         }
-        moveWithRetry(temporary, target);
     }
 
     /** Windows 的防毒或同步軟體可能短暫占用檔案，所以稍等後再試幾次。 */

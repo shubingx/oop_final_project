@@ -26,11 +26,12 @@ done
     --include-locales=en,zh-TW --strip-debug --no-header-files --no-man-pages --compress=2 \
     --output "$out/runtime"
 if [ -n "${VC_RUNTIME_DIR:-}" ]; then
-    cp -n "$VC_RUNTIME_DIR"/{vcruntime140,vcruntime140_1,msvcp140}.dll "$out/runtime/bin/"
+    cp "$VC_RUNTIME_DIR"/{vcruntime140,vcruntime140_1,msvcp140}.dll "$out/runtime/bin/"
 fi
 
-cp scripts/windows/*.bat "$out/"
-mkdir "$out/data"
+for file in scripts/windows/*.bat; do
+    sed 's/\r*$/\r/' "$file" > "$out/$(basename "$file")" # cmd 需要 CRLF 換行
+done
 git archive HEAD data | tar -x -C "$out" # 只放入庫的範例資料，不帶入本機測試時的變更
 cp README.md "$out/"
 (cd dist && zip -qr campus-event-windows.zip campus-event)

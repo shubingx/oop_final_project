@@ -218,6 +218,24 @@ class FileManagerTest {
     }
 
     @Test
+    void 無法取代目標檔時會重試後回報_並清除暫存檔() throws Exception {
+        write("events.csv", EVENTS_HEADER, PARTY);
+        Event event = open().findEvent("E001");
+        Path target = dir.resolve("名單.csv");
+        Files.createDirectories(target.resolve("occupied"));
+        assertThrows(IOException.class, () -> new FileManager(dir).exportParticipants(event, target));
+        assertFalse(Files.exists(dir.resolve("名單.csv.tmp")));
+    }
+
+    @Test
+    void 內容沒有變更時不重寫檔案() throws Exception {
+        String content = "\uFEFF" + EVENTS_HEADER + "\r\n" + PARTY + "\r\n";
+        Files.writeString(dir.resolve("events.csv"), content);
+        open().save();
+        assertEquals(content, Files.readString(dir.resolve("events.csv")));
+    }
+
+    @Test
     void 成功存檔後不留暫存檔() throws Exception {
         open().save();
         try (var files = Files.list(dir)) {
