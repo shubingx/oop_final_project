@@ -12,7 +12,7 @@ import javafx.scene.control.TextField;
 import javafx.scene.layout.VBox;
 
 /** 主辦者首頁：瀏覽所有活動，管理自己的活動和名單。 */
-public class OrganizerController implements Screen {
+public class OrganizerController implements ScreenController {
 
     @FXML
     private Label userLabel;

@@ -14,6 +14,7 @@ import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.fxml.FXMLLoader;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
@@ -22,6 +23,7 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.TextArea;
 import javafx.stage.FileChooser;
 import javafx.stage.Modality;
+import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.util.Duration;
 
@@ -33,7 +35,7 @@ public class SceneManager implements Navigator {
 
     private final Stage stage;
     private final EventManager manager;
-    private Screen current;
+    private ScreenController current;
 
     /** 可能因為權限、輸入或存檔而失敗的操作。 */
     interface Action {
@@ -44,8 +46,12 @@ public class SceneManager implements Navigator {
         this.stage = stage;
         this.manager = manager;
         stage.setTitle(TITLE);
-        stage.setMinWidth(980);
-        stage.setMinHeight(640);
+        // 螢幕比預設大小還小時，視窗不可超出畫面。
+        Rectangle2D screen = Screen.getPrimary().getVisualBounds();
+        stage.setMinWidth(Math.min(1160, screen.getWidth()));
+        stage.setMinHeight(Math.min(640, screen.getHeight()));
+        stage.setWidth(Math.min(1260, screen.getWidth()));
+        stage.setHeight(Math.min(760, screen.getHeight()));
 
         Timeline timer = new Timeline(new KeyFrame(REFRESH_INTERVAL, event -> current.refresh()));
         timer.setCycleCount(Animation.INDEFINITE);
@@ -80,7 +86,7 @@ public class SceneManager implements Navigator {
         FXMLLoader loader = load(fxml);
         Parent root = loader.getRoot();
         if (stage.getScene() == null) {
-            stage.setScene(new Scene(root, 1120, 700));
+            stage.setScene(new Scene(root));
         } else {
             stage.getScene().setRoot(root);
         }

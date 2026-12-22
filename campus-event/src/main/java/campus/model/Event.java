@@ -1,5 +1,6 @@
 package campus.model;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -116,6 +117,13 @@ public class Event implements Registerable {
     /** 活動是否已經開始（包含已結束）。 */
     public boolean hasStarted() {
         return !LocalDateTime.now().isBefore(startTime);
+    }
+
+    /** 活動在這段日期內（包含頭尾兩天）是否有舉行；跨日活動的每一天都算。 */
+    public boolean occursBetween(LocalDate from, LocalDate to) {
+        // 午夜 0 點結束的活動，最後一天是前一天。
+        LocalDate lastDay = endTime.minusNanos(1).toLocalDate();
+        return !startTime.toLocalDate().isAfter(to) && !lastDay.isBefore(from);
     }
 
     /** 依目前時間和人數計算狀態。 */

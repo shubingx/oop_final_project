@@ -3,14 +3,21 @@ package campus.view;
 import campus.model.Event;
 import campus.model.EventStatus;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Function;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.fxml.FXML;
 import javafx.scene.control.Label;
+import javafx.scene.control.ProgressBar;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.control.Tooltip;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
 
 /** 活動表格，學生和主辦者的四個分頁共用。 */
 public class EventTableController {
@@ -39,27 +46,23 @@ public class EventTableController {
         bind(capacityColumn, event -> event.getParticipants().size());
         bind(statusColumn, Event::getStatus);
 
-        startColumn.setCellFactory(column -> new TableCell<>() {
+        titleColumn.setCellFactory(column -> new TableCell<>() {
             @Override
-            protected void updateItem(LocalDateTime time, boolean empty) {
-                super.updateItem(time, empty);
-                setText(empty ? null : EventFormat.DATE_TIME.format(time));
+            protected void updateItem(String title, boolean empty) {
+                super.updateItem(title, empty);
+                setText(empty ? null : title);
+                // 標題太長會被截斷，停留時顯示全文。
+                setTooltip(empty ? null : new Tooltip(title));
             }
         });
-        // 儲存格的值是人數，點欄位標題時才會依數字大小排序。
-        capacityColumn.setCellFactory(column -> new TableCell<>() {
-            @Override
-            protected void updateItem(Integer count, boolean empty) {
-                super.updateItem(count, empty);
-                Event event = empty ? null : getTableRow().getItem();
-                setText(event == null ? null : EventFormat.capacity(event));
-            }
-        });
+        startColumn.setCellFactory(column -> new StartTimeCell());
+        capacityColumn.setCellFactory(column -> new CapacityCell());
         statusColumn.setCellFactory(column -> new TableCell<>() {
             private final Label badge = new Label();
 
             {
                 badge.getStyleClass().add("badge");
+                badge.setMinWidth(Region.USE_PREF_SIZE);
             }
 
             @Override
@@ -101,5 +104,60 @@ public class EventTableController {
     /** 目前選取的活動；沒有選取時是 null。 */
     Event getSelected() {
         return table.getSelectionModel().getSelectedItem();
+    }
+
+    /** 放大日期，旁邊放年月、星期和時間。 */
+    private static final class StartTimeCell extends TableCell<Event, LocalDateTime> {
+        private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("yyyy/MM");
+        private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("E HH:mm", Locale.TAIWAN);
+
+        private final Label day = new Label();
+        private final Label month = new Label();
+        private final Label time = new Label();
+        private final HBox content = new HBox(day, new VBox(month, time));
+
+        private StartTimeCell() {
+            // 欄位太窄時不要把日期縮成「…」。
+            day.setMinWidth(Region.USE_PREF_SIZE);
+            time.setMinWidth(Region.USE_PREF_SIZE);
+            day.getStyleClass().add("card-day");
+            month.getStyleClass().add("card-month");
+            time.getStyleClass().add("card-time");
+            content.getStyleClass().add("card-date");
+        }
+
+        @Override
+        protected void updateItem(LocalDateTime start, boolean empty) {
+            super.updateItem(start, empty);
+            if (!empty) {
+                day.setText(String.format("%02d", start.getDayOfMonth()));
+                month.setText(MONTH.format(start));
+                time.setText(TIME.format(start));
+            }
+            setGraphic(empty ? null : content);
+        }
+    }
+
+    /** 人數和進度條。儲存格的值是人數，點欄位標題時才會依數字大小排序。 */
+    private static final class CapacityCell extends TableCell<Event, Integer> {
+        private final Label text = new Label();
+        private final ProgressBar bar = new ProgressBar();
+        private final VBox content = new VBox(text, bar);
+
+        private CapacityCell() {
+            content.getStyleClass().add("card-capacity");
+            bar.setMaxWidth(Double.MAX_VALUE);
+        }
+
+        @Override
+        protected void updateItem(Integer count, boolean empty) {
+            super.updateItem(count, empty);
+            Event event = empty ? null : getTableRow().getItem();
+            if (event != null) {
+                text.setText(EventFormat.capacity(event));
+                EventFormat.applyCapacity(bar, event);
+            }
+            setGraphic(event == null ? null : content);
+        }
     }
 }

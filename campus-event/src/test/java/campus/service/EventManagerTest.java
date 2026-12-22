@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -157,6 +158,19 @@ class EventManagerTest {
         assertEquals(List.of(), manager.search("找不到"));
         assertEquals(List.of(java, party), manager.search("  "));
         assertEquals(List.of(java, party), manager.search(null));
+    }
+
+    @Test
+    void 搜尋可以再限制日期範圍() {
+        LocalDateTime noon = Fixtures.now().toLocalDate().plusDays(3).atTime(12, 0);
+        LocalDate day = noon.toLocalDate();
+        Event java = add(host.restoreEvent("E001", "Java 工作坊", "A", "", noon, noon.plusHours(1), 1));
+        Event party = add(host.restoreEvent("E002", "迎新", "B", "", noon.plusDays(1), noon.plusDays(2), 1));
+        assertEquals(List.of(java), manager.search("", day, day));
+        assertEquals(List.of(party), manager.search("", day.plusDays(2), day.plusDays(2)));
+        assertEquals(List.of(java, party), manager.search("", day, day.plusDays(1)));
+        assertEquals(List.of(party), manager.search("迎新", day, day.plusDays(1)));
+        assertEquals(List.of(), manager.search("迎新", day, day));
     }
 
     // ---- 報名 ----

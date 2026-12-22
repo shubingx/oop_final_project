@@ -3,7 +3,7 @@ package campus.view;
 import campus.service.EventManager;
 
 /** 每個畫面 Controller 的共同介面。 */
-interface Screen {
+interface ScreenController {
 
     /** FXML 載入後呼叫一次，傳入共用的物件。 */
     void open(SceneManager scenes, EventManager manager);

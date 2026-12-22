@@ -6,6 +6,8 @@
 <?import javafx.scene.control.Tab?>
 <?import javafx.scene.control.TabPane?>
 <?import javafx.scene.control.TextField?>
+<?import javafx.scene.image.Image?>
+<?import javafx.scene.image.ImageView?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Region?>
@@ -15,6 +17,9 @@
             fx:controller="campus.view.OrganizerController">
     <top>
         <HBox styleClass="header">
+            <ImageView fitHeight="34" fitWidth="34" smooth="true">
+                <Image requestedHeight="68" requestedWidth="68" smooth="true" url="@icon.png"/>
+            </ImageView>
             <Label styleClass="header-title" text="校園活動管理系統"/>
             <Region HBox.hgrow="ALWAYS"/>
             <Label fx:id="userLabel"/>

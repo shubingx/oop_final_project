@@ -15,11 +15,13 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import javafx.application.Application;
 import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
@@ -29,9 +31,11 @@ import javafx.scene.control.Labeled;
 import javafx.scene.control.ListView;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.TabPane;
+import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
+import javafx.stage.Stage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -212,6 +216,65 @@ class CampusUiTest extends FxRobot {
         clickOn("#searchField").write("java");
         assertEquals(List.of("Java 工作坊"), titles());
         assertTrue(disabled("#registerButton"));
+    }
+
+    @Test
+    void 月曆標示活動日期_點日期會篩選_再點一次恢復() throws Exception {
+        loginAs("S002");
+        LocalDate day = LocalDate.now().plusDays(9);
+        MonthCalendar calendar = node("#calendar");
+        interact(() -> calendar.showMonth(YearMonth.from(day)));
+        Button cell = node("#day-" + day);
+        assertTrue(cell.getStyleClass().contains("has-event"));
+        assertTrue(cell.getStyleClass().contains("mine"));
+
+        clickOn(cell);
+        assertTrue(cell.getStyleClass().contains("selected"));
+        assertEquals(List.of("迎新晚會"), titles());
+        clickOn(cell);
+        assertEquals(4, titles().size());
+
+        interact(() -> calendar.showMonth(YearMonth.of(2099, 1)));
+        clickOn("#day-2099-01-15");
+        assertEquals(List.of(), titles());
+        clickOn("#allButton");
+        assertEquals(4, titles().size());
+        clickOn("#nextMonth");
+        assertTrue(lookup("#day-2099-02-28").tryQuery().isPresent());
+        clickOn("#previousMonth").clickOn("#previousMonth");
+        assertTrue(lookup("#day-2098-12-31").tryQuery().isPresent());
+    }
+
+    @Test
+    void 視窗縮到最小時表格欄位仍完整顯示() throws Exception {
+        loginAs("S001");
+        Stage stage = (Stage) node("#calendar").getScene().getWindow();
+        interact(() -> {
+            stage.setWidth(stage.getMinWidth());
+            stage.setHeight(stage.getMinHeight());
+        });
+        WaitForAsyncUtils.waitForFxEvents();
+        double columns = table().getColumns().stream().mapToDouble(TableColumn::getWidth).sum();
+        assertTrue(columns <= table().getWidth(), columns + " > " + table().getWidth());
+    }
+
+    @Test
+    void 今日和本月會篩選活動_並可搭配搜尋() throws Exception {
+        loginAs("S001");
+        clickOn("#todayButton");
+        assertEquals(List.of("進行中展覽"), titles());
+        clickOn("#searchField").write("java");
+        assertEquals(List.of(), titles());
+        clickOn("#allButton");
+        assertEquals(List.of("Java 工作坊"), titles());
+        clickOn("#searchField").push(KeyCode.CONTROL, KeyCode.A).push(KeyCode.DELETE);
+        YearMonth month = YearMonth.now();
+        assertEquals(4, titles().size());
+        List<String> expected = table().getItems().stream()
+                .filter(event -> YearMonth.from(event.getStartTime()).equals(month)).map(Event::getTitle).toList();
+        clickOn("#monthButton");
+        assertEquals(expected, titles());
+        assertTrue(titles().contains("進行中展覽"));
     }
 
     @Test

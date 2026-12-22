@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.Collections;
@@ -176,6 +177,11 @@ public class EventManager {
                                 event.getDescription(), event.getOrganizer().getName())
                         .toLowerCase(Locale.ROOT).contains(target))
                 .toList();
+    }
+
+    /** 搜尋在這段日期內（包含頭尾兩天）舉行的活動。 */
+    public List<Event> search(String keyword, LocalDate from, LocalDate to) {
+        return search(keyword).stream().filter(event -> event.occursBetween(from, to)).toList();
     }
 
     // ---- 學生 ----

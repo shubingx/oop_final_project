@@ -3,6 +3,7 @@ package campus.view;
 import campus.service.EventManager;
 import campus.service.LoginResult;
 import javafx.concurrent.Task;
+import javafx.css.PseudoClass;
 import javafx.fxml.FXML;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
@@ -10,10 +11,16 @@ import javafx.scene.control.TextField;
 import javafx.scene.layout.VBox;
 
 /** 登入畫面。 */
-public class LoginController implements Screen {
+public class LoginController implements ScreenController {
+
+    private static final PseudoClass ACTIVE = PseudoClass.getPseudoClass("active");
 
     @FXML
     private VBox form;
+    @FXML
+    private VBox idBox;
+    @FXML
+    private VBox passwordBox;
     @FXML
     private TextField idField;
     @FXML
@@ -23,6 +30,19 @@ public class LoginController implements Screen {
 
     private SceneManager scenes;
     private EventManager manager;
+
+    @FXML
+    private void initialize() {
+        highlightOnFocus(idBox, idField);
+        highlightOnFocus(passwordBox, passwordField);
+    }
+
+    /** 欄位名稱和輸入框畫在同一個外框裡，所以由外框顯示焦點；點外框任何位置都能輸入。 */
+    private static void highlightOnFocus(VBox box, TextField field) {
+        field.focusedProperty().addListener((observable, before, focused) ->
+                box.pseudoClassStateChanged(ACTIVE, focused));
+        box.setOnMouseClicked(event -> field.requestFocus());
+    }
 
     @Override
     public void open(SceneManager sceneManager, EventManager eventManager) {

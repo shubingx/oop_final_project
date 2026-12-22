@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
+<?import campus.view.MonthCalendar?>
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
+<?import javafx.scene.control.RadioButton?>
 <?import javafx.scene.control.Tab?>
 <?import javafx.scene.control.TabPane?>
 <?import javafx.scene.control.TextField?>
+<?import javafx.scene.control.ToggleGroup?>
+<?import javafx.scene.image.Image?>
+<?import javafx.scene.image.ImageView?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Region?>
@@ -14,6 +19,9 @@
             fx:controller="campus.view.StudentController">
     <top>
         <HBox styleClass="header">
+            <ImageView fitHeight="34" fitWidth="34" smooth="true">
+                <Image requestedHeight="68" requestedWidth="68" smooth="true" url="@icon.png"/>
+            </ImageView>
             <Label styleClass="header-title" text="校園活動管理系統"/>
             <Region HBox.hgrow="ALWAYS"/>
             <Label fx:id="userLabel"/>
@@ -23,10 +31,33 @@
     <center>
         <TabPane fx:id="tabs" tabClosingPolicy="UNAVAILABLE">
             <Tab text="活動列表">
-                <VBox styleClass="tab-body">
-                    <TextField fx:id="searchField" promptText="搜尋標題、地點、說明或主辦者"/>
-                    <fx:include fx:id="eventsTable" source="event-table.fxml" VBox.vgrow="ALWAYS"/>
-                </VBox>
+                <HBox styleClass="browse">
+                    <VBox styleClass="calendar-panel">
+                        <MonthCalendar fx:id="calendar"/>
+                        <HBox styleClass="legend">
+                            <Region styleClass="legend-event"/>
+                            <Label text="有活動"/>
+                            <Region styleClass="legend-mine"/>
+                            <Label text="已報名"/>
+                        </HBox>
+                    </VBox>
+                    <VBox styleClass="browse-list" HBox.hgrow="ALWAYS">
+                        <HBox alignment="CENTER_LEFT" spacing="12">
+                            <HBox styleClass="segments">
+                                <fx:define>
+                                    <ToggleGroup fx:id="range"/>
+                                </fx:define>
+                                <RadioButton fx:id="todayButton" onAction="#changeRange" text="今日" toggleGroup="$range"/>
+                                <RadioButton fx:id="monthButton" onAction="#changeRange" text="本月" toggleGroup="$range"/>
+                                <RadioButton fx:id="allButton" onAction="#changeRange" selected="true" text="全部"
+                                             toggleGroup="$range"/>
+                            </HBox>
+                            <TextField fx:id="searchField" promptText="搜尋標題、地點、說明或主辦者" HBox.hgrow="ALWAYS"/>
+                        </HBox>
+                        <Label fx:id="rangeLabel" styleClass="range-title"/>
+                        <fx:include fx:id="eventsTable" source="event-table.fxml" VBox.vgrow="ALWAYS"/>
+                    </VBox>
+                </HBox>
             </Tab>
             <Tab text="我的報名">
                 <VBox styleClass="tab-body">

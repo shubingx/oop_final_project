@@ -9,11 +9,11 @@
         <TableView fx:constant="CONSTRAINED_RESIZE_POLICY"/>
     </columnResizePolicy>
     <columns>
-        <TableColumn fx:id="titleColumn" minWidth="130" prefWidth="190" text="標題"/>
-        <TableColumn fx:id="startColumn" minWidth="140" prefWidth="145" text="開始時間"/>
-        <TableColumn fx:id="locationColumn" minWidth="80" prefWidth="110" text="地點"/>
-        <TableColumn fx:id="organizerColumn" minWidth="80" prefWidth="100" text="主辦者"/>
-        <TableColumn fx:id="capacityColumn" minWidth="100" prefWidth="100" text="已報名／名額"/>
-        <TableColumn fx:id="statusColumn" minWidth="80" prefWidth="80" text="狀態"/>
+        <TableColumn fx:id="startColumn" minWidth="138" prefWidth="140" text="開始時間"/>
+        <TableColumn fx:id="titleColumn" minWidth="110" prefWidth="176" styleClass="title-column" text="標題"/>
+        <TableColumn fx:id="locationColumn" minWidth="72" prefWidth="100" text="地點"/>
+        <TableColumn fx:id="organizerColumn" minWidth="80" prefWidth="112" text="主辦者"/>
+        <TableColumn fx:id="capacityColumn" minWidth="98" prefWidth="102" text="已報名／名額"/>
+        <TableColumn fx:id="statusColumn" minWidth="82" prefWidth="82" text="狀態"/>
     </columns>
 </TableView>

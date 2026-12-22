@@ -4,20 +4,42 @@
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.PasswordField?>
 <?import javafx.scene.control.TextField?>
+<?import javafx.scene.image.Image?>
+<?import javafx.scene.image.ImageView?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
 
-<StackPane styleClass="login-page" stylesheets="@campus.css" xmlns="http://javafx.com/javafx/17"
-           xmlns:fx="http://javafx.com/fxml/1" fx:controller="campus.view.LoginController">
-    <VBox fx:id="form" styleClass="login-card" maxHeight="-Infinity" maxWidth="380">
-        <Label styleClass="login-title" text="校園活動管理系統"/>
-        <Label styleClass="hint" text="使用學號或員工編號登入"/>
-        <Label labelFor="$idField" styleClass="field-label" text="學號／員工編號"/>
-        <TextField fx:id="idField"/>
-        <Label labelFor="$passwordField" styleClass="field-label" text="密碼"/>
-        <PasswordField fx:id="passwordField"/>
-        <Label fx:id="errorLabel" styleClass="error" wrapText="true"/>
-        <Button fx:id="loginButton" defaultButton="true" maxWidth="Infinity" onAction="#login"
-                styleClass="primary" text="登入"/>
-    </VBox>
-</StackPane>
+<BorderPane styleClass="login-page" stylesheets="@campus.css" xmlns="http://javafx.com/javafx/17"
+            xmlns:fx="http://javafx.com/fxml/1" fx:controller="campus.view.LoginController">
+    <top>
+        <HBox styleClass="login-band"/>
+    </top>
+    <center>
+        <StackPane>
+            <VBox fx:id="form" maxHeight="-Infinity" maxWidth="400" styleClass="login-card">
+                <HBox styleClass="login-brand">
+                    <ImageView fitHeight="52" fitWidth="52" smooth="true">
+                        <Image requestedHeight="104" requestedWidth="104" smooth="true" url="@icon.png"/>
+                    </ImageView>
+                    <VBox alignment="CENTER_LEFT">
+                        <Label styleClass="login-title" text="校園活動管理系統"/>
+                        <Label styleClass="hint" text="瀏覽、報名和舉辦校園活動"/>
+                    </VBox>
+                </HBox>
+                <VBox fx:id="idBox" styleClass="field-box">
+                    <Label labelFor="$idField" text="學號／員工編號"/>
+                    <TextField fx:id="idField"/>
+                </VBox>
+                <VBox fx:id="passwordBox" styleClass="field-box">
+                    <Label labelFor="$passwordField" text="密碼"/>
+                    <PasswordField fx:id="passwordField"/>
+                </VBox>
+                <Label fx:id="errorLabel" styleClass="error" wrapText="true"/>
+                <Button fx:id="loginButton" defaultButton="true" maxWidth="Infinity" onAction="#login"
+                        styleClass="primary, large" text="登入"/>
+            </VBox>
+        </StackPane>
+    </center>
+</BorderPane>

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import campus.Fixtures;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -91,6 +92,19 @@ class EventTest {
         assertEquals(EventStatus.OPEN, Fixtures.upcoming(organizer, "E001", 1).getStatus());
         assertEquals(EventStatus.ONGOING, Fixtures.ongoing(organizer, "E002", 1).getStatus());
         assertEquals(EventStatus.ENDED, Fixtures.ended(organizer, "E003", 1).getStatus());
+    }
+
+    @Test
+    void 跨日活動每一天都算舉行_午夜結束不算隔天() {
+        LocalDateTime start = LocalDateTime.of(2027, 3, 5, 18, 0);
+        LocalDate day = start.toLocalDate();
+        Event event = organizer.restoreEvent("E001", "營隊", "禮堂", "", start,
+                day.plusDays(3).atStartOfDay(), 1);
+        assertFalse(event.occursBetween(day.minusDays(9), day.minusDays(1)));
+        assertTrue(event.occursBetween(day.minusDays(9), day));
+        assertTrue(event.occursBetween(day.plusDays(1), day.plusDays(1)));
+        assertTrue(event.occursBetween(day.plusDays(2), day.plusDays(9)));
+        assertFalse(event.occursBetween(day.plusDays(3), day.plusDays(9)));
     }
 
     @Test
