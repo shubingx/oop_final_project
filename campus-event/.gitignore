@@ -1,0 +1,13 @@
+target/
+dist/
+.idea/
+.vscode/
+*.iml
+.classpath
+.project
+.settings/
+# 執行時產生的檔案
+data/*.bak*
+data/*.tmp
+data/.lock
+data/*.log*
