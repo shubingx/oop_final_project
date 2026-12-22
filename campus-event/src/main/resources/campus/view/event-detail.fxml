@@ -15,9 +15,9 @@
         <VBox spacing="10">
             <Label fx:id="titleLabel" styleClass="detail-title" wrapText="true"/>
             <Label fx:id="statusLabel" styleClass="badge"/>
-            <GridPane hgap="12" vgap="8">
+            <GridPane hgap="8" vgap="8">
                 <columnConstraints>
-                    <ColumnConstraints minWidth="70"/>
+                    <ColumnConstraints minWidth="50"/>
                     <ColumnConstraints hgrow="ALWAYS"/>
                 </columnConstraints>
                 <Label styleClass="field-label" text="開始"/>

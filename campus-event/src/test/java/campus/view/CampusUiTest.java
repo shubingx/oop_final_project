@@ -259,6 +259,18 @@ class CampusUiTest extends FxRobot {
     }
 
     @Test
+    void 詳情欄出現捲軸時時間仍完整顯示() throws Exception {
+        loginAs("T001");
+        openTab(1);
+        select("迎新晚會");
+        Stage stage = (Stage) node("#startLabel").getScene().getWindow();
+        interact(() -> stage.setHeight(stage.getMinHeight()));
+        WaitForAsyncUtils.waitForFxEvents();
+        Label start = node("#startLabel");
+        assertTrue(start.getWidth() >= start.prefWidth(-1), start.getWidth() + " < " + start.prefWidth(-1));
+    }
+
+    @Test
     void 今日和本月會篩選活動_並可搭配搜尋() throws Exception {
         loginAs("S001");
         clickOn("#todayButton");
