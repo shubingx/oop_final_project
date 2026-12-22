@@ -73,7 +73,7 @@
                 <version>3.7.0</version>
                 <configuration>
                     <excludedGroups>${excluded.test.groups}</excludedGroups>
-                    <argLine>${jacoco.args} -Dfile.encoding=UTF-8</argLine>
+                    <argLine>@{jacoco.args} -Dfile.encoding=UTF-8</argLine>
                 </configuration>
             </plugin>
             <plugin>
