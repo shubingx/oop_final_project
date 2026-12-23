@@ -24,6 +24,7 @@
             <Label styleClass="header-title" text="校園活動管理系統"/>
             <Region HBox.hgrow="ALWAYS"/>
             <Label fx:id="userLabel"/>
+            <Button fx:id="passwordButton" onAction="#changePassword" text="變更密碼"/>
             <Button fx:id="logoutButton" onAction="#logout" text="登出"/>
         </HBox>
     </top>
@@ -50,7 +51,11 @@
             <Button fx:id="officialButton" maxWidth="Infinity" onAction="#openOfficial" styleClass="official"
                     text="查看官方頁面 ↗"/>
             <VBox fx:id="managePanel" spacing="10">
-                <Button fx:id="editButton" maxWidth="Infinity" onAction="#edit" text="編輯活動"/>
+                <HBox spacing="8">
+                    <Button fx:id="editButton" maxWidth="Infinity" onAction="#edit" text="編輯活動" HBox.hgrow="ALWAYS"/>
+                    <Button fx:id="cancelEventButton" maxWidth="Infinity" onAction="#cancelEvent" styleClass="danger"
+                            text="取消活動" HBox.hgrow="ALWAYS"/>
+                </HBox>
                 <Label fx:id="participantTitle" styleClass="field-label" text="報名名單"/>
                 <ListView fx:id="participantList" prefHeight="170"/>
                 <Button fx:id="exportButton" maxWidth="Infinity" onAction="#export" text="匯出名單 CSV"/>

@@ -5,6 +5,8 @@ import campus.service.EventManager;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.Arrays;
+import java.util.List;
 import javafx.fxml.FXML;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
@@ -41,6 +43,7 @@ public class EventFormController {
     private EventManager manager;
     private Stage dialog;
     private Event event;
+    private List<Object> original;
 
     @FXML
     private void initialize() {
@@ -94,6 +97,17 @@ public class EventFormController {
             endTime.setValue(event.getEndTime().toLocalTime());
             capacitySpinner.getValueFactory().setValue(event.getCapacity());
         }
+        original = readFields();
+        window.setOnCloseRequest(request -> {
+            request.consume();
+            close();
+        });
+    }
+
+    private List<Object> readFields() {
+        return Arrays.asList(titleField.getText(), locationField.getText(), descriptionField.getText(),
+                startDate.getValue(), startTime.getValue(), endDate.getValue(), endTime.getValue(),
+                capacitySpinner.getEditor().getText());
     }
 
     @FXML
@@ -105,6 +119,10 @@ public class EventFormController {
             LocalDateTime start = combine(startDate.getValue(), startTime.getValue());
             LocalDateTime end = combine(endDate.getValue(), endTime.getValue());
             int capacity = parseCapacity(capacitySpinner.getEditor().getText());
+            if (manager.hasSameEvent(title, location, start, event)
+                    && !scenes.confirm("你已經有標題、地點和開始時間都相同的活動，仍然要儲存嗎？")) {
+                return;
+            }
             if (event == null) {
                 manager.createEvent(title, location, description, start, end, capacity);
                 scenes.showInfo("活動已建立");
@@ -129,8 +147,11 @@ public class EventFormController {
         }
     }
 
+    /** 內容有修改時，先確認再放棄。 */
     @FXML
     private void close() {
-        dialog.close();
+        if (readFields().equals(original) || scenes.confirm("內容還沒有儲存，確定要放棄嗎？")) {
+            dialog.close();
+        }
     }
 }

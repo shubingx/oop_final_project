@@ -210,6 +210,7 @@
 .badge.status-full { -fx-background-color: #fde9c4; -fx-text-fill: #6b4300; }
 .badge.status-ongoing { -fx-background-color: #d6e8f8; -fx-text-fill: #154a75; }
 .badge.status-ended { -fx-background-color: #e2e7ea; -fx-text-fill: #44535b; }
+.badge.status-cancelled { -fx-background-color: #f8dedb; -fx-text-fill: #8a2018; }
 
 /* 表單和訊息視窗 */
 .form-page { -fx-padding: 26; -fx-spacing: 24; -fx-background-color: white; }

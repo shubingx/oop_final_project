@@ -41,7 +41,7 @@ class CampusUiTest extends UiTestBase {
         assertTrue(lookup("#registerButton").tryQuery().isPresent());
         assertFalse(lookup("#createButton").tryQuery().isPresent());
         openTab(1);
-        assertEquals(List.of("結束的比賽", "進行中展覽"), titles());
+        assertEquals(List.of("進行中展覽", "結束的比賽"), titles());
 
         clickOn("#logoutButton");
         assertEquals("", this.<TextField>node("#idField").getText());
@@ -194,7 +194,7 @@ class CampusUiTest extends UiTestBase {
         assertEquals("報名", this.<Button>node("#registerButton").getText());
 
         openTab(1);
-        assertEquals(List.of("結束的比賽", "進行中展覽", "Java 工作坊"), titles());
+        assertEquals(List.of("進行中展覽", "Java 工作坊", "結束的比賽"), titles());
         assertTrue(disabled("#cancelButton"));
         select("進行中展覽");
         assertTrue(disabled("#cancelButton"));
@@ -206,7 +206,7 @@ class CampusUiTest extends UiTestBase {
         clickOn("#cancelButton");
         answer("確定要取消", ButtonType.OK);
         answer("已取消報名", ButtonType.OK);
-        assertEquals(List.of("結束的比賽", "進行中展覽"), titles());
+        assertEquals(List.of("進行中展覽", "結束的比賽"), titles());
         assertFalse(Files.readAllLines(dir.resolve("registrations.csv")).contains("E005,S001"));
     }
 
@@ -230,7 +230,7 @@ class CampusUiTest extends UiTestBase {
         loginAs("T001");
         assertEquals(List.of("進行中展覽", "小型講座", "Java 工作坊", "迎新晚會"), titles());
         openTab(1);
-        assertEquals(List.of("結束的比賽", "小型講座", "迎新晚會"), titles());
+        assertEquals(List.of("小型講座", "迎新晚會", "結束的比賽"), titles());
         assertTrue(disabled("#editButton"));
         assertTrue(disabled("#exportButton"));
 
@@ -274,7 +274,7 @@ class CampusUiTest extends UiTestBase {
         answer("活動已建立", ButtonType.OK);
         assertFalse(lookup("#titleField").tryQuery().isPresent());
         assertTrue(titles().contains("新活動"));
-        assertEquals("E006,新活動,禮堂," + day + "T18:00," + day + "T20:00,25,T001,",
+        assertEquals("E006,新活動,禮堂," + day + "T18:00," + day + "T20:00,25,T001,false,",
                 Files.readAllLines(dir.resolve("events.csv")).get(6));
     }
 

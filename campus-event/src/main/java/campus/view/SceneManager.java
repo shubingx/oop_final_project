@@ -12,22 +12,31 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Callable;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
+import javafx.concurrent.Task;
 import javafx.fxml.FXMLLoader;
 import javafx.geometry.Rectangle2D;
+import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Alert.AlertType;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.TextArea;
+import javafx.scene.input.InputEvent;
 import javafx.stage.FileChooser;
 import javafx.stage.Modality;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 import javafx.util.Duration;
 
 /** 切換畫面，並統一顯示訊息視窗。 */
@@ -35,12 +44,19 @@ public class SceneManager implements Navigator {
 
     private static final String TITLE = "校園活動管理系統";
     private static final Duration REFRESH_INTERVAL = Duration.seconds(10);
+    private static final Duration IDLE_CHECK_INTERVAL = Duration.seconds(1);
+    /** 閒置多久自動登出，可用 -Dcampus.idle.seconds=秒數 調整。 */
+    private static final int IDLE_SECONDS = 600;
 
     private final Stage stage;
     private final EventManager manager;
     private final OfficialFeed feed;
     private final Consumer<URI> browser;
+    private final int idleSeconds = Integer.getInteger("campus.idle.seconds", IDLE_SECONDS);
     private ScreenController current;
+    private long lastInput = System.nanoTime();
+    /** 作業系統的存檔視窗開著時收不到操作，不計算閒置。 */
+    private boolean choosingFile;
 
     /** 可能因為權限、輸入或存檔而失敗的操作。 */
     interface Action {
@@ -66,8 +82,13 @@ public class SceneManager implements Navigator {
         Timeline timer = new Timeline(new KeyFrame(REFRESH_INTERVAL, event -> refresh()));
         timer.setCycleCount(Animation.INDEFINITE);
         timer.play();
+        Timeline idleTimer = new Timeline(new KeyFrame(IDLE_CHECK_INTERVAL, event -> logoutWhenIdle()));
+        idleTimer.setCycleCount(Animation.INDEFINITE);
+        idleTimer.play();
+        watchInput(stage);
         stage.setOnHidden(event -> {
             timer.stop();
+            idleTimer.stop();
             feed.close();
         });
     }
@@ -78,6 +99,22 @@ public class SceneManager implements Navigator {
             feed.update(false);
         }
         current.refresh();
+    }
+
+    private void watchInput(Window window) {
+        window.addEventFilter(InputEvent.ANY, event -> lastInput = System.nanoTime());
+    }
+
+    private void logoutWhenIdle() {
+        if (manager.getCurrentUser() == null || choosingFile
+                || System.nanoTime() - lastInput < TimeUnit.SECONDS.toNanos(idleSeconds)) {
+            return;
+        }
+        logout();
+        ((LoginController) current).showMessage("閒置過久，已自動登出");
+        // 表單和訊息視窗屬於上一位使用者，一併關閉；未儲存的內容不保留。
+        List.copyOf(Window.getWindows()).stream()
+                .filter(window -> window instanceof Stage && window != stage).forEach(Window::hide);
     }
 
     OfficialFeed getFeed() {
@@ -139,15 +176,33 @@ public class SceneManager implements Navigator {
      * @param event 要編輯的活動；null 代表建立新活動
      */
     void showEventForm(Event event) {
-        FXMLLoader loader = load("event-form.fxml");
+        this.<EventFormController>showDialog("event-form.fxml", event == null ? "建立活動" : "編輯活動",
+                (form, dialog) -> form.open(this, manager, dialog, event));
+    }
+
+    /** @param registered 註冊成功後，用新的學號呼叫 */
+    void showRegisterForm(Consumer<String> registered) {
+        this.<RegisterController>showDialog("register.fxml", "註冊學生帳號",
+                (form, dialog) -> form.open(this, manager, dialog, registered));
+    }
+
+    void showPasswordForm() {
+        this.<PasswordController>showDialog("password.fxml", "變更密碼",
+                (form, dialog) -> form.open(this, manager, dialog));
+    }
+
+    /** 開啟表單視窗，直到它關閉。 */
+    private <T> void showDialog(String fxml, String title, BiConsumer<T, Stage> open) {
+        FXMLLoader loader = load(fxml);
         Stage dialog = new Stage();
         dialog.initOwner(stage);
         dialog.getIcons().setAll(stage.getIcons());
         dialog.initModality(Modality.WINDOW_MODAL);
-        dialog.setTitle(event == null ? "建立活動" : "編輯活動");
+        dialog.setTitle(title);
         dialog.setResizable(false);
         dialog.setScene(new Scene(loader.getRoot()));
-        loader.<EventFormController>getController().open(this, manager, dialog, event);
+        watchInput(dialog);
+        open.accept(loader.getController(), dialog);
         dialog.showAndWait();
     }
 
@@ -167,14 +222,49 @@ public class SceneManager implements Navigator {
     void attempt(Action action) {
         try {
             action.run();
-        } catch (SecurityException e) {
-            showError("你沒有權限執行這個操作");
-        } catch (IllegalArgumentException e) {
-            showError(e.getMessage());
-        } catch (IOException e) {
-            showError("無法儲存檔案，這次的操作沒有生效。請確認檔案沒有被其他程式開啟，再試一次。\n\n"
-                    + e.getMessage());
+        } catch (SecurityException | IllegalArgumentException | IOException e) {
+            showFailure(e);
         }
+    }
+
+    private void showFailure(Throwable error) {
+        if (error instanceof SecurityException) {
+            showError("你沒有權限執行這個操作");
+        } else if (error instanceof IllegalArgumentException) {
+            showError(error.getMessage());
+        } else if (error instanceof IOException) {
+            showError("無法儲存檔案，這次的操作沒有生效。請確認檔案沒有被其他程式開啟，再試一次。\n\n"
+                    + error.getMessage());
+        } else {
+            Logger.getLogger("campus").log(Level.SEVERE, "未預期的錯誤", error);
+            showError("發生未預期的錯誤，詳細內容已記錄在 data/campus.log。");
+        }
+    }
+
+    /**
+     * 在背景執行要計算密碼雜湊的操作。雜湊刻意設計得很慢，放在畫面執行緒會讓視窗停住。
+     *
+     * @param form 執行期間停用的表單
+     */
+    <T> void runInBackground(Node form, Callable<T> action, Consumer<T> onSuccess) {
+        Task<T> task = new Task<>() {
+            @Override
+            protected T call() throws Exception {
+                return action.call();
+            }
+        };
+        task.setOnSucceeded(event -> {
+            form.setDisable(false);
+            onSuccess.accept(task.getValue());
+        });
+        task.setOnFailed(event -> {
+            form.setDisable(false);
+            showFailure(task.getException());
+        });
+        form.setDisable(true);
+        Thread thread = new Thread(task, "password");
+        thread.setDaemon(true);
+        thread.start();
     }
 
     void showInfo(String message) {
@@ -194,15 +284,24 @@ public class SceneManager implements Navigator {
 
     /** 提示啟動時發現的資料問題，明細放在可以捲動的區域。 */
     public void showLoadWarnings(List<String> warnings) {
-        Alert alert = alert(AlertType.WARNING, "部分資料有問題，共 " + warnings.size()
-                + " 則。略過的行會在下次存檔時移除，原檔已備份成 .bak。");
-        TextArea details = new TextArea(String.join("\n", warnings));
+        showList(AlertType.WARNING, "部分資料有問題，共 " + warnings.size()
+                + " 則。有問題的行會留在檔案裡，不影響其他資料；關閉系統並修正後，重新啟動就會恢復。", warnings);
+    }
+
+    /** 顯示活動變更通知；使用者按下確定時回傳 true。 */
+    boolean showNotices(String message, List<String> notices) {
+        return showList(AlertType.INFORMATION, message, notices);
+    }
+
+    private boolean showList(AlertType type, String message, List<String> lines) {
+        Alert alert = alert(type, message);
+        TextArea details = new TextArea(String.join("\n", lines));
         details.setEditable(false);
         details.setWrapText(true);
         details.setPrefRowCount(8);
         alert.getDialogPane().setExpandableContent(details);
         alert.getDialogPane().setExpanded(true);
-        alert.showAndWait();
+        return alert.showAndWait().filter(ButtonType.OK::equals).isPresent();
     }
 
     private Alert alert(AlertType type, String message) {
@@ -211,9 +310,11 @@ public class SceneManager implements Navigator {
         alert.setHeaderText(null);
         // 從表單跳出的訊息要蓋在表單上，所以用目前有焦點的視窗當擁有者。
         alert.initOwner(Stage.getWindows().stream()
-                .filter(window -> window.isFocused() && window instanceof Stage)
+                .filter(owner -> owner.isFocused() && owner instanceof Stage)
                 .findFirst().orElse(stage));
-        ((Stage) alert.getDialogPane().getScene().getWindow()).getIcons().setAll(stage.getIcons());
+        Stage window = (Stage) alert.getDialogPane().getScene().getWindow();
+        window.getIcons().setAll(stage.getIcons());
+        watchInput(window);
         alert.getDialogPane().getStylesheets()
                 .add(SceneManager.class.getResource("campus.css").toExternalForm());
         return alert;
@@ -225,6 +326,12 @@ public class SceneManager implements Navigator {
         chooser.setTitle("匯出名單");
         chooser.setInitialFileName(suggestedName);
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV 檔案", "*.csv"));
-        return Optional.ofNullable(chooser.showSaveDialog(stage)).map(file -> file.toPath());
+        choosingFile = true;
+        try {
+            return Optional.ofNullable(chooser.showSaveDialog(stage)).map(file -> file.toPath());
+        } finally {
+            choosingFile = false;
+            lastInput = System.nanoTime();
+        }
     }
 }

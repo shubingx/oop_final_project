@@ -28,6 +28,8 @@ import java.util.function.Consumer;
 /** 讀寫 users、events、registrations、notices 四個 UTF-8 CSV 檔。 */
 public class FileManager implements AutoCloseable {
 
+    /** 執行中會鎖定的檔案；只要開啟過就會留下。 */
+    static final String LOCK_FILE = ".lock";
     private static final String BOM = "\uFEFF";
     private static final int EVENT_FIELDS = 9;
     /** 1.2 以前沒有 cancelled 欄位的活動檔標題。 */
@@ -79,7 +81,7 @@ public class FileManager implements AutoCloseable {
     /** 鎖定資料夾；已被另一個執行中的程式鎖定時回傳 false。 */
     public boolean tryLock() throws IOException {
         Files.createDirectories(directory);
-        FileChannel channel = FileChannel.open(directory.resolve(".lock"),
+        FileChannel channel = FileChannel.open(directory.resolve(LOCK_FILE),
                 StandardOpenOption.CREATE, StandardOpenOption.WRITE);
         FileLock lock = null;
         try {

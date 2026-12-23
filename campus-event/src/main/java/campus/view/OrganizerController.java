@@ -35,6 +35,8 @@ public class OrganizerController implements ScreenController {
     @FXML
     private Button editButton;
     @FXML
+    private Button cancelEventButton;
+    @FXML
     private Button exportButton;
     @FXML
     private Label participantTitle;
@@ -61,6 +63,9 @@ public class OrganizerController implements ScreenController {
 
     @Override
     public void refresh() {
+        if (manager.getCurrentUser() == null) {
+            return; // 訊息視窗開著時閒置登出
+        }
         String keyword = searchField.getText();
         OfficialFeed feed = scenes.getFeed();
         sources.showStatus(feed);
@@ -82,7 +87,9 @@ public class OrganizerController implements ScreenController {
         officialButton.setManaged(official);
 
         Event mine = myTableController.getSelectedEvent();
-        editButton.setDisable(mine == null || mine.hasStarted());
+        boolean changeable = mine != null && !mine.hasStarted() && !mine.isCancelled();
+        editButton.setDisable(!changeable);
+        cancelEventButton.setDisable(!changeable);
         exportButton.setDisable(mine == null);
         List<String> names = mine == null ? List.of() : manager.listParticipants(mine).stream()
                 .map(student -> student.getId() + "　" + student.getName())
@@ -109,6 +116,27 @@ public class OrganizerController implements ScreenController {
     private void edit() {
         scenes.showEventForm(myTableController.getSelectedEvent());
         refresh();
+    }
+
+    @FXML
+    private void cancelEvent() {
+        Event event = myTableController.getSelectedEvent();
+        int count = event.getParticipants().size();
+        if (!scenes.confirm("確定要取消「" + event.getTitle() + "」嗎？取消後不能復原。"
+                + (count == 0 ? "" : "\n\n已報名的 " + count + " 位學生下次登入時會收到通知。"))) {
+            return;
+        }
+        scenes.attempt(() -> {
+            manager.cancelEvent(event);
+            refresh();
+            scenes.showInfo("活動已取消");
+        });
+        refresh();
+    }
+
+    @FXML
+    private void changePassword() {
+        scenes.showPasswordForm();
     }
 
     @FXML

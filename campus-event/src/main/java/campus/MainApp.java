@@ -2,11 +2,14 @@ package campus;
 
 import campus.official.YuntechService;
 import campus.service.EventManager;
+import campus.storage.DataImport;
 import campus.storage.FileManager;
 import campus.view.SceneManager;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Path;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -25,6 +28,7 @@ public class MainApp extends Application {
     /** 可用 -Dcampus.data.dir=路徑 指定資料夾，預設是執行位置下的 data。 */
     private static final String DATA_DIR_PROPERTY = "campus.data.dir";
     private static final int LOG_LIMIT_BYTES = 1_000_000;
+    private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm");
     private static final Logger LOGGER = Logger.getLogger("campus");
 
     private FileManager storage;
@@ -44,6 +48,7 @@ public class MainApp extends Application {
 
         List<String> warnings;
         try {
+            offerPreviousData(directory, scenes);
             if (!storage.tryLock()) {
                 scenes.showError("校園活動管理系統已經開啟，請先關閉另一個視窗。");
                 Platform.exit();
@@ -51,6 +56,10 @@ public class MainApp extends Application {
             }
             openLog(directory, scenes);
             warnings = new ArrayList<>(manager.load());
+        } catch (IllegalStateException e) {
+            scenes.showError(e.getMessage());
+            Platform.exit();
+            return;
         } catch (IOException e) {
             LOGGER.log(Level.SEVERE, "無法讀取資料", e);
             scenes.showError("無法讀取資料，系統不會修改任何檔案。\n\n" + e.getMessage());
@@ -67,6 +76,16 @@ public class MainApp extends Application {
             warnings.forEach(LOGGER::warning);
             // 等登入視窗畫好再跳出提示。
             Platform.runLater(() -> scenes.showLoadWarnings(warnings));
+        }
+    }
+
+    /** 第一次開啟新版本時，詢問要不要帶入舊版的資料。 */
+    private static void offerPreviousData(Path directory, SceneManager scenes) throws IOException {
+        Path previous = DataImport.findPrevious(directory).orElse(null);
+        if (previous != null && scenes.confirm("找到之前使用的資料，要帶入這個版本嗎？\n\n" + previous + "\n最後修改："
+                + DATE_TIME.format(DataImport.lastUsed(previous).toInstant().atZone(ZoneId.systemDefault()))
+                + "\n\n舊版的資料會保留。按取消會使用這個資料夾裡的資料，以後不再詢問。")) {
+            DataImport.copy(previous, directory);
         }
     }
 

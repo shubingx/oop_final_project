@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
+import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.fxml.FXML;
 import javafx.scene.control.ContentDisplay;
@@ -24,6 +25,10 @@ import javafx.scene.layout.VBox;
 public class EventTableController {
 
     private static final double TWO_LINES_HEIGHT = 42;
+    /** 表格比這些寬度窄時，依序隱藏主辦者、地點和人數，讓時間、標題和狀態保持完整。 */
+    private static final double ORGANIZER_MIN_WIDTH = 607;
+    private static final double LOCATION_MIN_WIDTH = 535;
+    private static final double CAPACITY_MIN_WIDTH = 463;
 
     @FXML
     private TableView<EventItem> table;
@@ -48,6 +53,9 @@ public class EventTableController {
         bind(organizerColumn, EventItem::organizer);
         bind(capacityColumn, EventItem::participants);
         bind(statusColumn, Function.identity());
+        // 正在排版時不能增減欄位，所以等這次排版結束。
+        table.widthProperty().addListener((observable, before, width) ->
+                Platform.runLater(() -> fitColumns(table.getWidth())));
         statusColumn.setComparator(Comparator.comparing(EventItem::status));
 
         titleColumn.setCellFactory(column -> new TitleCell());
@@ -72,6 +80,12 @@ public class EventTableController {
                 setGraphic(empty ? null : badge);
             }
         });
+    }
+
+    private void fitColumns(double width) {
+        organizerColumn.setVisible(width >= ORGANIZER_MIN_WIDTH);
+        locationColumn.setVisible(width >= LOCATION_MIN_WIDTH);
+        capacityColumn.setVisible(width >= CAPACITY_MIN_WIDTH);
     }
 
     private static <T> void bind(TableColumn<EventItem, T> column, Function<EventItem, T> getter) {

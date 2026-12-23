@@ -121,7 +121,7 @@ class OfficialUiTest extends UiTestBase {
         assertFalse(visible("#officialButton"));
         assertTrue(visible("#registerButton"));
         openTab(1);
-        assertEquals(List.of("結束的比賽", "進行中展覽"), titles());
+        assertEquals(List.of("進行中展覽", "結束的比賽"), titles());
         assertFalse(Files.readString(dir.resolve("events.csv")).contains("官方"));
         assertFalse(Files.readString(dir.resolve("registrations.csv")).contains("101"));
     }

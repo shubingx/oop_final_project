@@ -11,6 +11,8 @@ import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
+import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -86,10 +88,27 @@ public class StudentController implements ScreenController {
         tabs.getSelectionModel().selectedIndexProperty()
                 .addListener((observable, before, after) -> showSelection());
         refresh();
+        // 等首頁畫好再跳出通知。
+        Platform.runLater(this::showNotices);
+    }
+
+    /** 顯示報名的活動有哪些變更，看過後清除。 */
+    private void showNotices() {
+        List<String> notices = manager.getCurrentUser() == null ? List.of() : manager.listMyNotices();
+        if (notices.isEmpty()) {
+            return;
+        }
+        boolean read = scenes.showNotices("你報名的活動有變更，共 " + notices.size() + " 則。", notices);
+        if (read && manager.getCurrentUser() != null) {
+            scenes.attempt(manager::clearMyNotices);
+        }
     }
 
     @Override
     public void refresh() {
+        if (manager.getCurrentUser() == null) {
+            return; // 訊息視窗開著時閒置登出
+        }
         sources.showStatus(scenes.getFeed());
         eventsTableController.show(findEvents());
         calendar.refresh();
@@ -141,7 +160,7 @@ public class StudentController implements ScreenController {
     }
 
     private boolean hasMyEvent(LocalDate day) {
-        return manager.listMyRegistrations().stream().anyMatch(event -> event.occursBetween(day, day));
+        return manager.listMyRegistrations().stream().anyMatch(event -> !event.isCancelled() && event.occursBetween(day, day));
     }
 
     /** 依搜尋文字，加上月曆日期或「今日、本月、全部」篩選活動。 */
@@ -231,6 +250,11 @@ public class StudentController implements ScreenController {
     @FXML
     private void register() {
         Event event = currentTable().getSelectedEvent();
+        List<Event> conflicts = manager.listConflicts(event);
+        if (!conflicts.isEmpty() && !scenes.confirm("這個活動和你已報名的活動時間重疊，仍然要報名嗎？\n\n"
+                + conflicts.stream().map(StudentController::describe).collect(Collectors.joining("\n")))) {
+            return;
+        }
         scenes.attempt(() -> {
             RegisterResult result = manager.register(event);
             refresh();
@@ -241,6 +265,16 @@ public class StudentController implements ScreenController {
             }
         });
         refresh();
+    }
+
+    private static String describe(Event event) {
+        return event.getTitle() + "（" + EventFormat.DATE_TIME.format(event.getStartTime()) + " 到 "
+                + EventFormat.DATE_TIME.format(event.getEndTime()) + "）";
+    }
+
+    @FXML
+    private void changePassword() {
+        scenes.showPasswordForm();
     }
 
     @FXML

@@ -2,7 +2,6 @@ package campus.view;
 
 import campus.service.EventManager;
 import campus.service.LoginResult;
-import javafx.concurrent.Task;
 import javafx.css.PseudoClass;
 import javafx.fxml.FXML;
 import javafx.scene.control.Label;
@@ -51,27 +50,34 @@ public class LoginController implements ScreenController {
         idField.requestFocus();
     }
 
-    /** 密碼雜湊刻意設計得很慢，所以放到背景執行，計算時視窗才不會停住。 */
     @FXML
     private void login() {
         String id = idField.getText();
         String password = passwordField.getText();
-        Task<LoginResult> task = new Task<>() {
-            @Override
-            protected LoginResult call() {
-                return manager.login(id, password);
-            }
-        };
-        task.setOnSucceeded(event -> showResult(task.getValue()));
-        task.setOnFailed(event -> {
-            form.setDisable(false);
-            scenes.showError("登入時發生錯誤：" + task.getException().getMessage());
-        });
         errorLabel.setText("");
-        form.setDisable(true);
-        Thread thread = new Thread(task, "login");
-        thread.setDaemon(true);
-        thread.start();
+        scenes.runInBackground(form, () -> manager.login(id, password), this::showResult);
+    }
+
+    /** 在登入按鈕上方顯示訊息，例如自動登出的原因。 */
+    void showMessage(String message) {
+        errorLabel.setText(message);
+    }
+
+    /** 註冊成功後填好學號，只要再輸入密碼。 */
+    @FXML
+    private void register() {
+        scenes.showRegisterForm(id -> {
+            errorLabel.setText("");
+            idField.setText(id);
+            passwordField.clear();
+            passwordField.requestFocus();
+        });
+    }
+
+    @FXML
+    private void explainReset() {
+        scenes.showInfo("請聯絡管理者重設密碼。\n\n管理者請先關閉系統，執行程式資料夾裡的 manage-accounts.bat，"
+                + "選擇「2 重設密碼」。活動和報名紀錄都不受影響。");
     }
 
     private void showResult(LoginResult result) {
@@ -79,7 +85,6 @@ public class LoginController implements ScreenController {
             manager.getCurrentUser().displayMenu(scenes);
             return;
         }
-        form.setDisable(false);
         errorLabel.setText(result.getMessage());
         passwordField.clear();
         (result == LoginResult.BLANK_ID ? idField : passwordField).requestFocus();
