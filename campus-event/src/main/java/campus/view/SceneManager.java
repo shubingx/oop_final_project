@@ -30,8 +30,11 @@ import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Alert.AlertType;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.input.InputEvent;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import javafx.stage.Modality;
 import javafx.stage.Screen;
@@ -43,6 +46,7 @@ import javafx.util.Duration;
 public class SceneManager implements Navigator {
 
     private static final String TITLE = "校園活動管理系統";
+    private static final double LIST_WIDTH = 460;
     private static final Duration REFRESH_INTERVAL = Duration.seconds(10);
     private static final Duration IDLE_CHECK_INTERVAL = Duration.seconds(1);
     /** 閒置多久自動登出，可用 -Dcampus.idle.seconds=秒數 調整。 */
@@ -298,9 +302,15 @@ public class SceneManager implements Navigator {
         TextArea details = new TextArea(String.join("\n", lines));
         details.setEditable(false);
         details.setWrapText(true);
-        details.setPrefRowCount(8);
-        alert.getDialogPane().setExpandableContent(details);
-        alert.getDialogPane().setExpanded(true);
+        details.setPrefRowCount(6);
+        details.setPrefWidth(LIST_WIDTH);
+        Label summary = new Label(message);
+        summary.setWrapText(true);
+        summary.setMinHeight(Region.USE_PREF_SIZE);
+        summary.setMaxWidth(LIST_WIDTH);
+        VBox content = new VBox(summary, details);
+        content.getStyleClass().add("message-list");
+        alert.getDialogPane().setContent(content);
         return alert.showAndWait().filter(ButtonType.OK::equals).isPresent();
     }
 
@@ -308,6 +318,8 @@ public class SceneManager implements Navigator {
         Alert alert = new Alert(type, message);
         alert.setTitle(TITLE);
         alert.setHeaderText(null);
+        // 預設高度只夠一段文字，較長的訊息會被截斷。
+        alert.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
         // 從表單跳出的訊息要蓋在表單上，所以用目前有焦點的視窗當擁有者。
         alert.initOwner(Stage.getWindows().stream()
                 .filter(owner -> owner.isFocused() && owner instanceof Stage)

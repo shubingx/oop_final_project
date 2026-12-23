@@ -84,6 +84,8 @@
 .field-box:active .label { -fx-text-fill: -campus-teal; }
 .field-box .text-field { -fx-background-color: transparent; -fx-padding: 3 0; -fx-font-size: 16px; }
 
+.login-card .hyperlink, .login-card .hyperlink:visited { -fx-text-fill: -campus-teal; }
+
 /* 主畫面 */
 .header { -fx-background-color: -campus-teal; -fx-padding: 11 20; -fx-spacing: 12; -fx-alignment: center-left; }
 .header .label { -fx-text-fill: white; }
@@ -216,3 +218,4 @@
 .form-page { -fx-padding: 26; -fx-spacing: 24; -fx-background-color: white; }
 .dialog-pane { -fx-background-color: white; }
 .dialog-pane > .button-bar > .container { -fx-background-color: white; }
+.message-list { -fx-spacing: 12; -fx-padding: 16 16 8 16; }

@@ -144,15 +144,27 @@ public class DemoApp extends MainApp {
 
     private void play() throws Exception {
         pause(1);
-        say("① 學生王小明登入");
-        fill("#idField", "S001");
+        say("① 新同學自己註冊帳號");
+        click("#registerLink");
+        await("#newIdField");
+        fill("#newIdField", "b11223344");
+        fill("#newNameField", "林小美");
+        fill("#newPasswordField", "new-password");
+        fill("#confirmPasswordField", "new-password");
+        shot();
+        click("#submitButton");
+        answer("請用 B11223344 登入");
+        shot();
+
+        say("② 學生王小明登入，學號打小寫也可以");
+        fill("#idField", "s001");
         fill("#passwordField", "test1234");
         shot();
         click("#loginButton");
         await("#searchField");
         pause(1);
 
-        say("② 雲科官方活動（即時讀取學校網站）和本系統活動並列");
+        say("③ 雲科官方活動（即時讀取學校網站）和本系統活動並列");
         expect("#officialStatus", "雲科活動更新於");
         shot();
         say("只看雲科官方；報名要前往官方頁面");
@@ -167,12 +179,12 @@ public class DemoApp extends MainApp {
         click("#localSource");
         expect("#rangeLabel", "4 個活動");
 
-        say("③ 點活動卡片，右邊顯示詳情");
+        say("④ 點活動卡片，右邊顯示詳情");
         clickCard("迎新晚會");
         expect("#descriptionLabel", "有表演,也有抽獎");
         shot();
 
-        say("④ 點月曆日期，只看那一天的活動");
+        say("⑤ 點月曆日期，只看那一天的活動");
         click("#day-" + LocalDate.now().plusDays(5));
         expect("#rangeLabel", "1 個活動");
         shot();
@@ -182,12 +194,12 @@ public class DemoApp extends MainApp {
         click("#allButton");
         expect("#rangeLabel", "4 個活動");
 
-        say("⑤ 搜尋「java」");
+        say("⑥ 搜尋「java」");
         fill("#searchField", "java");
         expect("#rangeLabel", "1 個活動");
         fill("#searchField", "");
 
-        say("⑥ 報名迎新晚會");
+        say("⑦ 報名迎新晚會");
         clickCard("迎新晚會");
         click("#registerButton");
         answer("報名成功");
@@ -197,12 +209,12 @@ public class DemoApp extends MainApp {
                 && this.<Button>find("#registerButton").getText().equals("已報名")), "已報名時按鈕應停用");
         shot();
 
-        say("⑦ 額滿的活動不能報名");
+        say("⑧ 額滿的活動不能報名");
         clickCard("職涯小講座");
         expect("#statusLabel", "額滿");
         check(onFx(() -> find("#registerButton").isDisabled()), "額滿時報名按鈕應停用");
 
-        say("⑧ 再報名 Java 工作坊，然後取消");
+        say("⑨ 再報名 Java 工作坊，然後取消");
         clickCard("Java 工作坊");
         click("#registerButton");
         answer("報名成功");
@@ -213,7 +225,7 @@ public class DemoApp extends MainApp {
         answer("確定要取消");
         answer("已取消報名");
 
-        say("⑨ 登出，換主辦者登入；先故意打錯密碼");
+        say("⑩ 登出，換主辦者登入；先故意打錯密碼");
         click("#logoutButton");
         fill("#idField", "T001");
         fill("#passwordField", "wrong");
@@ -224,13 +236,13 @@ public class DemoApp extends MainApp {
         click("#loginButton");
         await("#createButton", "#tabs");
 
-        say("⑩ 我的活動：名單裡有剛才報名的王小明");
+        say("⑪ 我的活動：名單裡有剛才報名的王小明");
         clickTab(1);
         clickCard("迎新晚會");
         expect("#participantTitle", "2 人");
         shot();
 
-        say("⑪ 建立活動；沒填標題會被擋下");
+        say("⑫ 建立活動；沒填標題會被擋下");
         click("#createButton");
         await("#titleField");
         click("#saveButton");
@@ -247,7 +259,7 @@ public class DemoApp extends MainApp {
         click("#saveButton");
         answer("活動已建立");
 
-        say("⑫ 編輯剛建立的活動");
+        say("⑬ 編輯剛建立的活動");
         clickCard("校園路跑");
         click("#editButton");
         await("#titleField");
@@ -257,10 +269,31 @@ public class DemoApp extends MainApp {
         expect("#locationLabel", "田徑場");
         shot();
 
-        say("⑬ 檢查資料已寫進檔案");
+        say("⑭ 取消迎新晚會");
+        clickCard("迎新晚會");
+        click("#cancelEventButton");
+        answer("取消後不能復原");
+        answer("活動已取消");
+        expect("#statusLabel", "已取消");
+        shot();
+
+        say("⑮ 已報名的王小明登入時會收到通知");
+        click("#logoutButton");
+        fill("#idField", "S001");
+        fill("#passwordField", "test1234");
+        click("#loginButton");
+        answer("你報名的活動有變更");
+        clickTab(1);
+        clickCard("迎新晚會");
+        expect("#statusLabel", "已取消");
+        shot();
+
+        say("⑯ 檢查資料已寫進檔案");
         check(Files.readString(data.resolve("events.csv")).contains("E005,校園路跑,田徑場,"), "events.csv 應有新活動");
+        check(Files.readString(data.resolve("events.csv")).contains(",T001,true,有表演"), "events.csv 應標示已取消");
         List<String> registrations = Files.readAllLines(data.resolve("registrations.csv"));
         check(registrations.contains("E001,S001") && !registrations.contains("E004,S001"), "registrations.csv 不正確");
+        check(Files.readString(data.resolve("users.csv")).contains("B11223344,林小美,STUDENT,"), "users.csv 應有新帳號");
         pause(1);
     }
 
@@ -369,6 +402,7 @@ public class DemoApp extends MainApp {
     /** 確認訊息視窗的內容，按下預設按鈕。 */
     private void answer(String expected) throws Exception {
         waitUntil(() -> dialog(expected) != null, "沒有出現訊息：" + expected);
+        Thread.sleep(400); // 等視窗畫好再截圖
         shot();
         DialogPane pane = onFx(() -> dialog(expected));
         click(() -> pane.lookupAll(".button").stream()

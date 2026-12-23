@@ -17,6 +17,7 @@ import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.stage.Stage;
+import javafx.stage.Window;
 import javafx.stage.WindowEvent;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -51,6 +52,8 @@ class EventChangeUiTest extends UiTestBase {
         loginAs("S002");
         String notice = this.<TextArea>node(".dialog-pane .text-area").getText();
         assertTrue(notice.startsWith("「迎新晚會」已取消"), notice);
+        Window window = node(".dialog-pane").getScene().getWindow();
+        assertTrue(window.getWidth() >= 460, "視窗太窄：" + window.getWidth());
         answer("共 1 則", ButtonType.OK);
         assertFalse(titles().contains("迎新晚會"));
         openTab(1);
@@ -90,6 +93,9 @@ class EventChangeUiTest extends UiTestBase {
         WaitForAsyncUtils.waitForFxEvents();
         assertFalse(lookup("#titleField").tryQuery().isPresent());
 
+        // 等作業系統把焦點還給主視窗，太早點擊會被忽略。
+        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
+                () -> node("#createButton").getScene().getWindow().isFocused());
         clickOn("#createButton");
         clickOn("#titleField").write("half");
         push(KeyCode.ESCAPE);

@@ -103,7 +103,8 @@ class CampusUiTest extends UiTestBase {
         assertTrue(cell.getStyleClass().contains("mine"));
 
         clickOn(cell);
-        assertTrue(cell.getStyleClass().contains("selected"));
+        // 電腦忙碌時，滑鼠事件可能晚一點才送到。
+        WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> cell.getStyleClass().contains("selected"));
         assertEquals(List.of("迎新晚會"), titles());
         clickOn(cell);
         assertEquals(4, titles().size());

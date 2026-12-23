@@ -151,6 +151,10 @@ abstract class UiTestBase extends FxRobot {
         WaitForAsyncUtils.waitForFxEvents();
         DialogPane pane = lookup(".dialog-pane").queryAs(DialogPane.class);
         assertTrue(pane.getContentText().contains(expected), pane.getContentText());
+        for (Node node : pane.lookupAll(".label").stream().filter(Node::isVisible).toList()) {
+            Label label = (Label) node;
+            assertTrue(label.getHeight() >= label.prefHeight(label.getWidth()) - 1, "訊息被截斷：" + label.getText());
+        }
         clickOn(pane.lookupButton(button));
         WaitForAsyncUtils.waitForFxEvents();
     }
