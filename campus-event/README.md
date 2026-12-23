@@ -51,7 +51,7 @@ mvnw.cmd javafx:run        （Windows）
 
 先關閉系統，再執行：
 
-- 免安裝版：雙擊 `add-account.bat`
+- 免安裝版：雙擊 `manage-accounts.bat`
 - 原始碼：先執行 `mvnw.cmd compile`，再執行 `java -cp target/classes campus.AccountTool`
 
 重設密碼的方法是從 `users.csv` 刪除該帳號那一行，再用相同編號新增一次。中間不要開啟系統，否則這個帳號的活動和報名紀錄會因為找不到人而被略過。

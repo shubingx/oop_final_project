@@ -5,8 +5,8 @@ public abstract class User {
 
     protected final String id;
     protected final String name;
-    private final String salt;
-    private final String passwordHash;
+    private String salt;
+    private String passwordHash;
 
     /**
      * @param salt         密碼鹽值（Base64）
@@ -18,6 +18,12 @@ public abstract class User {
         this.name = TextRules.requireField(name, "姓名");
         this.salt = salt;
         this.passwordHash = passwordHash;
+    }
+
+    /** 換成新的密碼雜湊。 */
+    public void changePassword(String newSalt, String newHash) {
+        salt = newSalt;
+        passwordHash = newHash;
     }
 
     /** 開啟這種使用者的首頁，由子類別決定是哪一頁。 */

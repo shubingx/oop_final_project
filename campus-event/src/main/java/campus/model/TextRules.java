@@ -30,4 +30,11 @@ final class TextRules {
         }
         return text;
     }
+
+    static void requireLength(String value, String label, int max) {
+        String text = value == null ? "" : value.strip();
+        if (text.codePointCount(0, text.length()) > max) {
+            throw new IllegalArgumentException(label + "不可超過 " + max + " 個字");
+        }
+    }
 }

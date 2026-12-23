@@ -18,6 +18,7 @@ public class Event implements Registerable {
     private LocalDateTime startTime;
     private LocalDateTime endTime;
     private int capacity;
+    private boolean cancelled;
 
     /** 活動必須由主辦者建立，請用 {@link Organizer#createEvent}。 */
     Event(String id, String title, String location, String description,
@@ -62,6 +63,9 @@ public class Event implements Registerable {
     /** {@inheritDoc} 學生端請用 {@link Student#registerEvent}，兩邊的紀錄才會一起更新。 */
     @Override
     public RegisterResult register(Student student) {
+        if (cancelled) {
+            return RegisterResult.CANCELLED;
+        }
         if (hasStarted()) {
             return RegisterResult.CLOSED;
         }
@@ -81,6 +85,11 @@ public class Event implements Registerable {
         return !hasStarted() && participants.remove(student);
     }
 
+    /** 標示為已取消；名單會保留。 */
+    void markCancelled() {
+        cancelled = true;
+    }
+
     /** 直接加入名單，不檢查時間和名額，只供讀檔使用。 */
     void restoreParticipant(Student student) {
         if (participants.contains(student)) {
@@ -97,6 +106,7 @@ public class Event implements Registerable {
         LocalDateTime savedStart = startTime;
         LocalDateTime savedEnd = endTime;
         int savedCapacity = capacity;
+        boolean savedCancelled = cancelled;
         List<Student> savedParticipants = List.copyOf(participants);
         return () -> {
             title = savedTitle;
@@ -105,6 +115,7 @@ public class Event implements Registerable {
             startTime = savedStart;
             endTime = savedEnd;
             capacity = savedCapacity;
+            cancelled = savedCancelled;
             participants.clear();
             participants.addAll(savedParticipants);
         };
@@ -126,12 +137,24 @@ public class Event implements Registerable {
         return !startTime.toLocalDate().isAfter(to) && !lastDay.isBefore(from);
     }
 
+    /** 兩個活動的時間是否重疊；一個結束時另一個剛好開始不算。 */
+    public boolean overlaps(Event other) {
+        return startTime.isBefore(other.endTime) && other.startTime.isBefore(endTime);
+    }
+
+    public boolean isCancelled() {
+        return cancelled;
+    }
+
     /** 依目前時間和人數計算狀態。 */
     public EventStatus getStatus() {
         return getStatus(LocalDateTime.now());
     }
 
     EventStatus getStatus(LocalDateTime now) {
+        if (cancelled) {
+            return EventStatus.CANCELLED;
+        }
         if (!now.isBefore(endTime)) {
             return EventStatus.ENDED;
         }

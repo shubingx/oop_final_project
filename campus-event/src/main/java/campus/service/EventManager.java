@@ -1,7 +1,6 @@
 package campus.service;
 
 import campus.model.Event;
-import campus.model.EventStatus;
 import campus.model.Organizer;
 import campus.model.RegisterResult;
 import campus.model.Student;
@@ -13,17 +12,22 @@ import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.LongSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * 系統的唯一入口：處理登入、權限、活動和報名，並在每次變更後存檔。
@@ -36,6 +40,7 @@ public class EventManager {
     private static final Pattern EVENT_ID = Pattern.compile("E(\\d{1,9})");
     private static final Comparator<Event> BY_START_TIME =
             Comparator.comparing(Event::getStartTime).thenComparing(Event::getId);
+    private static final DateTimeFormatter NOTICE_TIME = DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm");
 
     /** 帳號不存在時拿來計算的假資料，讓回應時間和密碼錯誤時相同。 */
     private static final String DUMMY_SALT = "AAAAAAAAAAAAAAAAAAAAAA==";
@@ -47,6 +52,11 @@ public class EventManager {
     private final Map<String, User> users = new LinkedHashMap<>();
     private final Map<String, Event> events = new LinkedHashMap<>();
     private final Map<String, FailedLogins> failedLogins = new HashMap<>();
+    /** 檔案裡有問題而沒載入的編號，不可以分配給別人。 */
+    private final Set<String> reservedUserIds = new HashSet<>();
+    private final Set<String> reservedEventIds = new HashSet<>();
+    /** 學生編號 → 活動編號 → 還沒看過的變更通知。 */
+    private final Map<String, Map<String, String>> notices = new LinkedHashMap<>();
     private User currentUser;
 
     /** 某個編號的登入失敗紀錄。 */
@@ -95,24 +105,45 @@ public class EventManager {
         }
     }
 
+    /** 記下檔案裡有問題的帳號編號，避免被別人註冊走。 */
+    public void reserveUserId(String id) {
+        reservedUserIds.add(AccountRules.normalizeId(id));
+    }
+
+    /** 記下檔案裡有問題的活動編號，避免新活動用到相同編號。 */
+    public void reserveEventId(String id) {
+        reservedEventIds.add(id.strip());
+    }
+
     // ---- 登入 ----
 
     /** 登入；成功後會記住目前使用者。同一編號連續錯 5 次會暫停 30 秒。 */
     public LoginResult login(String id, String password) {
-        String key = id == null ? "" : id.strip();
+        String key = AccountRules.normalizeId(id);
         if (key.isEmpty()) {
             return LoginResult.BLANK_ID;
         }
         if (isLocked(key)) {
             return LoginResult.LOCKED;
         }
-        User user = users.get(key);
+        User user = matchUser(id);
         if (!passwordMatches(user, password == null ? "" : password)) {
             return recordFailure(key);
         }
         failedLogins.remove(key);
         currentUser = user;
         return LoginResult.SUCCESS;
+    }
+
+    /** 先找完全相同的編號；找不到時忽略大小寫和全形半形。 */
+    private User matchUser(String id) {
+        User exact = users.get(id.strip());
+        if (exact != null) {
+            return exact;
+        }
+        String key = AccountRules.normalizeId(id);
+        return users.values().stream().filter(user -> AccountRules.normalizeId(user.getId()).equals(key))
+                .findFirst().orElse(null);
     }
 
     private boolean isLocked(String id) {
@@ -149,6 +180,66 @@ public class EventManager {
         }
     }
 
+    // ---- 帳號 ----
+
+    /** 編號是否已有人使用，不分大小寫；檔案裡資料有問題的帳號也算。 */
+    public boolean isIdTaken(String id) {
+        return matchUser(id) != null || reservedUserIds.contains(AccountRules.normalizeId(id));
+    }
+
+    /**
+     * 學生自行註冊。主辦者帳號只能由管理者建立。
+     *
+     * @throws IllegalArgumentException 資料不合法或學號已有人使用
+     */
+    public Student registerStudent(String id, String name, String password, String confirmation) throws IOException {
+        String studentId = AccountRules.requireStudentId(id);
+        AccountRules.requireName(name);
+        AccountRules.requirePassword(password, confirmation);
+        if (isIdTaken(studentId)) {
+            throw new IllegalArgumentException("這個學號已經註冊過，忘記密碼請聯絡管理者");
+        }
+        String salt = PasswordHasher.newSalt();
+        Student student = new Student(studentId, name, salt, hash(password, salt));
+        addUser(student);
+        saveUsersOrUndo(() -> users.remove(studentId));
+        return student;
+    }
+
+    /** 目前使用者更換自己的密碼。 */
+    public void changePassword(String current, String password, String confirmation) throws IOException {
+        User user = currentUser;
+        if (user == null) {
+            throw new SecurityException("請先登入");
+        }
+        AccountRules.requirePassword(password, confirmation);
+        if (!passwordMatches(user, current == null ? "" : current)) {
+            throw new IllegalArgumentException("目前的密碼錯誤");
+        }
+        String oldSalt = user.getSalt();
+        String oldHash = user.getPasswordHash();
+        String salt = PasswordHasher.newSalt();
+        user.changePassword(salt, hash(password, salt));
+        saveUsersOrUndo(() -> user.changePassword(oldSalt, oldHash));
+    }
+
+    private static String hash(String password, String salt) {
+        try {
+            return PasswordHasher.hash(password, salt);
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("這個 Java 環境不支援 PBKDF2", e);
+        }
+    }
+
+    private void saveUsersOrUndo(Runnable undo) throws IOException {
+        try {
+            storage.saveUsers(this);
+        } catch (IOException | RuntimeException e) {
+            undo.run();
+            throw e;
+        }
+    }
+
     /** 登出並清除目前使用者。 */
     public void logout() {
         currentUser = null;
@@ -161,12 +252,21 @@ public class EventManager {
 
     // ---- 瀏覽 ----
 
-    /** 尚未結束的活動，依開始時間由近到遠排列。 */
+    /** 尚未結束、也沒有取消的活動，依開始時間由近到遠排列。 */
     public List<Event> listUpcoming() {
         return events.values().stream()
-                .filter(event -> event.getStatus() != EventStatus.ENDED)
+                .filter(event -> event.getStatus().isActive())
                 .sorted(BY_START_TIME)
                 .toList();
+    }
+
+    /** 還沒結束的排前面，由近到遠；結束或取消的放後面，最近的在前。 */
+    private static List<Event> sortActiveFirst(List<Event> source) {
+        List<Event> sorted = new ArrayList<>();
+        source.stream().filter(event -> event.getStatus().isActive()).sorted(BY_START_TIME).forEach(sorted::add);
+        source.stream().filter(event -> !event.getStatus().isActive()).sorted(BY_START_TIME.reversed())
+                .forEach(sorted::add);
+        return List.copyOf(sorted);
     }
 
     /** 在尚未結束的活動中，搜尋標題、地點、說明和主辦者；不分大小寫。 */
@@ -186,9 +286,30 @@ public class EventManager {
 
     // ---- 學生 ----
 
-    /** 目前學生的報名紀錄（包含已結束的活動），依開始時間排列。 */
+    /** 目前學生的報名紀錄；已結束或取消的排在後面。 */
     public List<Event> listMyRegistrations() {
-        return requireStudent().getRegisteredEvents().stream().sorted(BY_START_TIME).toList();
+        return sortActiveFirst(requireStudent().getRegisteredEvents());
+    }
+
+    /** 目前學生已報名、而且時間和這個活動重疊的活動。 */
+    public List<Event> listConflicts(Event event) {
+        return requireStudent().getRegisteredEvents().stream()
+                .filter(other -> other != event && other.getStatus().isActive() && other.overlaps(event))
+                .sorted(BY_START_TIME).toList();
+    }
+
+    /** 目前學生還沒看過的活動變更通知。 */
+    public List<String> listMyNotices() {
+        return List.copyOf(notices.getOrDefault(requireStudent().getId(), Map.of()).values());
+    }
+
+    /** 目前學生看過通知後清除。 */
+    public void clearMyNotices() throws IOException {
+        String id = requireStudent().getId();
+        Map<String, String> removed = notices.remove(id);
+        if (removed != null) {
+            saveOrUndo(() -> notices.put(id, removed));
+        }
     }
 
     /** 替目前學生報名。 */
@@ -205,9 +326,10 @@ public class EventManager {
     /** 取消目前學生的報名；沒有報名或活動已開始時回傳 false。 */
     public boolean cancel(Event event) throws IOException {
         Student student = requireStudent();
-        Runnable undo = undoAll(event.snapshot(), student.snapshot());
+        Runnable undo = undoAll(undoAll(event.snapshot(), student.snapshot()), snapshotNotices());
         boolean cancelled = student.cancelEvent(event);
         if (cancelled) {
+            notices.getOrDefault(student.getId(), new HashMap<>()).remove(event.getId());
             saveOrUndo(undo);
         }
         return cancelled;
@@ -215,9 +337,21 @@ public class EventManager {
 
     // ---- 主辦者 ----
 
-    /** 目前主辦者的所有活動（包含已結束的活動），依開始時間排列。 */
+    /** 目前主辦者的所有活動；已結束或取消的排在後面。 */
     public List<Event> listMyEvents() {
-        return requireOrganizer().getHostedEvents().stream().sorted(BY_START_TIME).toList();
+        return sortActiveFirst(requireOrganizer().getHostedEvents());
+    }
+
+    /**
+     * 目前主辦者是否已有標題、地點和開始時間都相同的活動。
+     *
+     * @param except 正在編輯的活動，不和自己比較；null 代表建立新活動
+     */
+    public boolean hasSameEvent(String title, String location, LocalDateTime startTime, Event except) {
+        return requireOrganizer().getHostedEvents().stream()
+                .anyMatch(event -> event != except && event.getStatus().isActive()
+                        && event.getTitle().equals(title.strip()) && event.getLocation().equals(location.strip())
+                        && event.getStartTime().equals(startTime));
     }
 
     /** 由目前主辦者建立活動，編號自動產生。 */
@@ -232,13 +366,55 @@ public class EventManager {
         return event;
     }
 
-    /** 編輯目前主辦者自己的活動。 */
+    /** 編輯目前主辦者自己的活動；時間或地點改變時，會通知已報名的學生。 */
     public void editEvent(Event event, String title, String location, String description,
                           LocalDateTime startTime, LocalDateTime endTime, int capacity) throws IOException {
         Organizer organizer = requireOrganizer();
-        Runnable undo = event.snapshot();
+        Runnable undo = undoAll(event.snapshot(), snapshotNotices());
+        String oldLocation = event.getLocation();
+        LocalDateTime oldStart = event.getStartTime();
+        LocalDateTime oldEnd = event.getEndTime();
         organizer.editEvent(event, title, location, description, startTime, endTime, capacity);
+        if (!oldLocation.equals(event.getLocation()) || !oldStart.equals(event.getStartTime())
+                || !oldEnd.equals(event.getEndTime())) {
+            notifyParticipants(event, "「" + event.getTitle() + "」的時間或地點有變更：現在是 "
+                    + NOTICE_TIME.format(event.getStartTime()) + " 到 " + NOTICE_TIME.format(event.getEndTime())
+                    + "，地點 " + event.getLocation());
+        }
         saveOrUndo(undo);
+    }
+
+    /** 取消目前主辦者自己的活動，並通知已報名的學生。 */
+    public void cancelEvent(Event event) throws IOException {
+        Organizer organizer = requireOrganizer();
+        Runnable undo = undoAll(event.snapshot(), snapshotNotices());
+        organizer.cancelEvent(event);
+        notifyParticipants(event, "「" + event.getTitle() + "」已取消，原訂 "
+                + NOTICE_TIME.format(event.getStartTime()) + " 舉行");
+        saveOrUndo(undo);
+    }
+
+    private void notifyParticipants(Event event, String message) {
+        event.getParticipants().forEach(student -> addNotice(student.getId(), event.getId(), message));
+    }
+
+    /** 加入通知；同一活動只留最新的一則。讀檔時也會使用。 */
+    public void addNotice(String studentId, String eventId, String message) {
+        notices.computeIfAbsent(studentId, key -> new LinkedHashMap<>()).put(eventId, message);
+    }
+
+    /** 學生編號 → 活動編號 → 通知內容（唯讀），供存檔使用。 */
+    public Map<String, Map<String, String>> getNotices() {
+        return Collections.unmodifiableMap(notices);
+    }
+
+    private Runnable snapshotNotices() {
+        Map<String, Map<String, String>> saved = new LinkedHashMap<>();
+        notices.forEach((student, messages) -> saved.put(student, new LinkedHashMap<>(messages)));
+        return () -> {
+            notices.clear();
+            notices.putAll(saved);
+        };
     }
 
     /** 查看報名名單，只有該活動的主辦者可以呼叫。 */
@@ -255,7 +431,7 @@ public class EventManager {
 
     /** 用「目前最大編號 + 1」，避免日後能刪除活動時編號重複。 */
     private String nextEventId() {
-        int max = events.keySet().stream()
+        int max = Stream.concat(events.keySet().stream(), reservedEventIds.stream())
                 .map(EVENT_ID::matcher)
                 .filter(Matcher::matches)
                 .mapToInt(matcher -> Integer.parseInt(matcher.group(1)))
@@ -290,7 +466,17 @@ public class EventManager {
             save();
         } catch (IOException | RuntimeException e) {
             undo.run();
+            restoreFiles(e);
             throw e;
+        }
+    }
+
+    /** 一次操作可能寫入多個檔案；有的已經寫好、有的失敗時，把寫好的也換回原本的內容。 */
+    private void restoreFiles(Exception cause) {
+        try {
+            save();
+        } catch (IOException | RuntimeException e) {
+            cause.addSuppressed(e);
         }
     }
 

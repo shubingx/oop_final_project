@@ -4,6 +4,7 @@ import campus.model.Event;
 import campus.model.Organizer;
 import campus.model.Student;
 import campus.model.User;
+import campus.service.AccountRules;
 import campus.service.EventManager;
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -24,11 +25,14 @@ import java.util.Base64;
 import java.util.List;
 import java.util.function.Consumer;
 
-/** 讀寫 users、events、registrations 三個 UTF-8 CSV 檔。 */
+/** 讀寫 users、events、registrations、notices 四個 UTF-8 CSV 檔。 */
 public class FileManager implements AutoCloseable {
 
     private static final String BOM = "\uFEFF";
-    private static final int EVENT_FIELDS = 8;
+    private static final int EVENT_FIELDS = 9;
+    /** 1.2 以前沒有 cancelled 欄位的活動檔標題。 */
+    private static final String OLD_EVENTS_HEADER =
+            "id,title,location,startTime,endTime,capacity,organizerId,description";
     private static final int REPLACE_ATTEMPTS = 5;
     private static final long REPLACE_RETRY_MILLIS = 100;
 
@@ -36,12 +40,15 @@ public class FileManager implements AutoCloseable {
     private final DataFile users;
     private final DataFile events;
     private final DataFile registrations;
+    private final DataFile notices;
     private FileChannel lockChannel;
 
     /** 一個 CSV 檔，以及判斷「要不要寫入」所需的紀錄。 */
     private static final class DataFile {
         private final Path path;
         private final String header;
+        /** 有問題的資料行。系統不使用，但存檔時原樣寫回，修正後就能恢復。 */
+        private final List<String> rejected = new ArrayList<>();
         /** 上次讀寫後，磁碟上的內容；用來發現檔案被其他程式改過。 */
         private String onDisk;
         /** 上次讀寫後，系統會寫出的內容；null 代表下次一定要寫入。 */
@@ -57,13 +64,14 @@ public class FileManager implements AutoCloseable {
         }
     }
 
-    /** @param directory 存放三個 CSV 檔的資料夾，不存在時會自動建立 */
+    /** @param directory 存放 CSV 檔的資料夾，不存在時會自動建立 */
     public FileManager(Path directory) {
         this.directory = directory;
         users = new DataFile(directory.resolve("users.csv"), "id,name,role,salt,passwordHash");
         events = new DataFile(directory.resolve("events.csv"),
-                "id,title,location,startTime,endTime,capacity,organizerId,description");
+                "id,title,location,startTime,endTime,capacity,organizerId,cancelled,description");
         registrations = new DataFile(directory.resolve("registrations.csv"), "eventId,studentId");
+        notices = new DataFile(directory.resolve("notices.csv"), "studentId,eventId,message");
     }
 
     // ---- 避免兩個程式同時修改 ----
@@ -103,7 +111,7 @@ public class FileManager implements AutoCloseable {
 
     /**
      * 依序讀取使用者、活動、報名紀錄，後面的資料要靠前面的編號找物件。
-     * 有問題的行會略過，並先把原檔備份成 .bak。
+     * 有問題的行不會載入，但會留在檔案裡，不影響其他資料。
      *
      * @return 要提示使用者的訊息
      * @throws IOException 檔案無法讀取，此時不應繼續使用系統，以免蓋掉原本的資料
@@ -112,11 +120,15 @@ public class FileManager implements AutoCloseable {
         Files.createDirectories(directory);
         List<String> warnings = new ArrayList<>();
         loadFile(users, line -> manager.addUser(parseUser(line)), warnings);
+        users.rejected.forEach(line -> manager.reserveUserId(firstField(line)));
         loadFile(events, line -> parseEvent(line, manager), warnings);
+        events.rejected.forEach(line -> manager.reserveEventId(firstField(line)));
         loadFile(registrations, line -> parseRegistration(line, manager), warnings);
+        loadFile(notices, line -> parseNotice(line, manager), warnings);
         rememberSaved(users, serializeUsers(manager));
         rememberSaved(events, serializeEvents(manager));
         rememberSaved(registrations, serializeRegistrations(manager));
+        rememberSaved(notices, serializeNotices(manager));
 
         for (Event event : manager.getEvents()) {
             if (event.getParticipants().size() > event.getCapacity()) {
@@ -134,29 +146,64 @@ public class FileManager implements AutoCloseable {
         file.saved = "";
         String text = file.onDisk.startsWith(BOM) ? file.onDisk.substring(1) : file.onDisk;
         List<String> lines = text.lines().toList();
-        int skipped = 0;
+        file.rejected.clear();
+        String first = lines.isEmpty() ? "" : lines.get(0).strip();
+        boolean oldHeader = file == events && first.equals(OLD_EVENTS_HEADER);
+        boolean oldEvents = oldHeader || (file == events && !first.equals(file.header) && !hasCancelledField(first));
+        boolean dropped = false;
         for (int i = 0; i < lines.size(); i++) {
             String line = lines.get(i);
-            if (line.isBlank() || (i == 0 && line.strip().equals(file.header))) {
+            if (line.isBlank() || (i == 0 && (oldHeader || line.strip().equals(file.header)))) {
                 continue;
             }
             if (i == 0) {
                 warnings.add(file.name() + " 第 1 行不是正確的標題列，已當成資料讀取");
             }
             try {
-                parser.accept(line);
+                parser.accept(oldEvents ? addCancelledField(line) : line);
+            } catch (RedundantLineException e) {
+                dropped = true;
+                warnings.add(file.name() + " 第 " + (i + 1) + " 行是多餘的，會在下次存檔時移除：" + e.getMessage());
             } catch (IllegalArgumentException e) {
-                skipped++;
-                warnings.add(file.name() + " 第 " + (i + 1) + " 行已略過：" + e.getMessage());
+                file.rejected.add(oldEvents ? addCancelledField(line) : line);
+                warnings.add(file.name() + " 第 " + (i + 1) + " 行有問題，暫不使用：" + e.getMessage());
             }
         }
-        if (skipped > 0) {
+        if (dropped) {
             backUp(file);
             file.saved = null;
         }
     }
 
-    /** 沒有略過任何一行時，記下目前內容，之後內容不變就不必重寫檔案。 */
+    /** 內容重複、刪掉也不會遺失資料的行。 */
+    private static final class RedundantLineException extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+
+        private RedundantLineException(String message) {
+            super(message);
+        }
+    }
+
+    private static String firstField(String line) {
+        return line.split(",", 2)[0];
+    }
+
+    private static boolean hasCancelledField(String line) {
+        String[] fields = line.split(",", EVENT_FIELDS);
+        return fields.length == EVENT_FIELDS && fields[7].strip().matches("true|false");
+    }
+
+    /** 把舊格式的活動行換成新格式；欄位不足的行維持原樣。 */
+    private static String addCancelledField(String line) {
+        String[] fields = line.split(",", EVENT_FIELDS - 1);
+        if (fields.length < EVENT_FIELDS - 1) {
+            return line;
+        }
+        String description = fields[EVENT_FIELDS - 2];
+        return line.substring(0, line.length() - description.length()) + "false," + description;
+    }
+
+    /** 沒有移除任何一行時，記下目前內容，之後內容不變就不必重寫檔案。 */
     private static void rememberSaved(DataFile file, String content) {
         if (file.saved != null) {
             file.saved = content;
@@ -190,8 +237,15 @@ public class FileManager implements AutoCloseable {
         if (!(manager.findUser(fields[6].strip()) instanceof Organizer organizer)) {
             throw new IllegalArgumentException("找不到主辦者（" + fields[6] + "）");
         }
-        manager.addEvent(organizer.restoreEvent(fields[0], fields[1], fields[2], fields[7],
-                parseTime(fields[3]), parseTime(fields[4]), parseCapacity(fields[5])));
+        LocalDateTime start = parseTime(fields[3]);
+        LocalDateTime end = parseTime(fields[4]);
+        int capacity = parseCapacity(fields[5]);
+        manager.addEvent(switch (fields[7].strip()) {
+            case "false" -> organizer.restoreEvent(fields[0], fields[1], fields[2], fields[8], start, end, capacity);
+            case "true" ->
+                    organizer.restoreCancelledEvent(fields[0], fields[1], fields[2], fields[8], start, end, capacity);
+            default -> throw new IllegalArgumentException("cancelled 只能是 true 或 false（" + fields[7] + "）");
+        });
     }
 
     private static void parseRegistration(String line, EventManager manager) {
@@ -203,7 +257,22 @@ public class FileManager implements AutoCloseable {
         if (!(manager.findUser(fields[1].strip()) instanceof Student student)) {
             throw new IllegalArgumentException("找不到學生（" + fields[1] + "）");
         }
+        if (event.getParticipants().contains(student)) {
+            throw new RedundantLineException("重複報名");
+        }
         student.restoreRegistration(event);
+    }
+
+    private static void parseNotice(String line, EventManager manager) {
+        String[] fields = split(line, 3);
+        if (!(manager.findUser(fields[0].strip()) instanceof Student student)) {
+            throw new IllegalArgumentException("找不到學生（" + fields[0] + "）");
+        }
+        Event event = manager.findEvent(fields[1].strip());
+        if (event == null) {
+            throw new IllegalArgumentException("找不到活動（" + fields[1] + "）");
+        }
+        manager.addNotice(student.getId(), event.getId(), fields[2]);
     }
 
     /** 切成固定的欄位數；最後一欄可以含有逗號，讓活動說明不會被拆錯。 */
@@ -243,12 +312,25 @@ public class FileManager implements AutoCloseable {
 
     /** 儲存所有資料，只寫入內容有變更的檔案。 */
     public void save(EventManager manager) throws IOException {
-        // 系統不會修改帳號，所以 users.csv 若在執行期間被管理者改過，就保留管理者的版本。
+        // 註冊和改密碼會用 saveUsers 另外存檔；users.csv 若在執行期間被管理者改過，就保留管理者的版本。
         if (!isChangedOutside(users)) {
             saveFile(users, serializeUsers(manager));
         }
         saveFile(events, serializeEvents(manager));
         saveFile(registrations, serializeRegistrations(manager));
+        saveFile(notices, serializeNotices(manager));
+    }
+
+    /**
+     * 註冊或改密碼後儲存帳號。
+     *
+     * @throws IOException 無法寫入，或帳號檔在執行期間被其他程式改過；此時不會蓋掉對方的修改
+     */
+    public void saveUsers(EventManager manager) throws IOException {
+        if (isChangedOutside(users)) {
+            throw new IOException("users.csv 已被其他程式修改，請重新啟動系統後再試一次");
+        }
+        saveFile(users, serializeUsers(manager));
     }
 
     private static boolean isChangedOutside(DataFile file) throws IOException {
@@ -272,7 +354,7 @@ public class FileManager implements AutoCloseable {
         for (User user : manager.getUsers()) {
             text.append(toLine(user)).append('\n');
         }
-        return text.toString();
+        return finish(text, users);
     }
 
     private static String toLine(User user) {
@@ -286,9 +368,9 @@ public class FileManager implements AutoCloseable {
             text.append(String.join(",", event.getId(), event.getTitle(), event.getLocation(),
                     event.getStartTime().toString(), event.getEndTime().toString(),
                     Integer.toString(event.getCapacity()), event.getOrganizer().getId(),
-                    event.getDescription())).append('\n');
+                    Boolean.toString(event.isCancelled()), event.getDescription())).append('\n');
         }
-        return text.toString();
+        return finish(text, events);
     }
 
     private String serializeRegistrations(EventManager manager) {
@@ -298,6 +380,19 @@ public class FileManager implements AutoCloseable {
                 text.append(event.getId()).append(',').append(student.getId()).append('\n');
             }
         }
+        return finish(text, registrations);
+    }
+
+    private String serializeNotices(EventManager manager) {
+        StringBuilder text = new StringBuilder(notices.header).append('\n');
+        manager.getNotices().forEach((student, messages) -> messages.forEach((event, message) ->
+                text.append(String.join(",", student, event, message)).append('\n')));
+        return finish(text, notices);
+    }
+
+    /** 把有問題的行原樣接在最後。 */
+    private static String finish(StringBuilder text, DataFile file) {
+        file.rejected.forEach(line -> text.append(line).append('\n'));
         return text.toString();
     }
 
@@ -381,5 +476,31 @@ public class FileManager implements AutoCloseable {
         String current = readUtf8(users.path);
         String separator = current.isEmpty() || current.endsWith("\n") ? "" : "\n";
         replace(users.path, current + separator + toLine(user) + "\n");
+    }
+
+    /**
+     * 換掉 users.csv 裡某個帳號的密碼，供帳號管理工具使用。密碼欄位損壞的帳號也能用這個方法修復。
+     *
+     * @param id 不分大小寫
+     * @return 帳號的姓名
+     * @throws IllegalArgumentException 找不到帳號，或那一行缺少姓名、角色
+     */
+    public String replacePassword(String id, String salt, String hash) throws IOException {
+        List<String> lines = new ArrayList<>(readUtf8(users.path).lines().toList());
+        List<String> ids = lines.stream().map(line -> firstField(line).replace(BOM, "").strip()).toList();
+        int index = ids.indexOf(id.strip());
+        if (index < 0) {
+            index = ids.stream().map(AccountRules::normalizeId).toList().indexOf(AccountRules.normalizeId(id));
+        }
+        if (id.isBlank() || index < 0) {
+            throw new IllegalArgumentException("找不到帳號（" + id + "）");
+        }
+        String[] fields = lines.get(index).split(",");
+        if (fields.length < 3 || !List.of(Student.ROLE, Organizer.ROLE).contains(fields[2].strip())) {
+            throw new IllegalArgumentException("這個帳號缺少姓名或角色，請先修正 users.csv");
+        }
+        lines.set(index, String.join(",", fields[0], fields[1], fields[2], salt, hash));
+        replace(users.path, String.join("\n", lines) + "\n");
+        return fields[1].strip();
     }
 }

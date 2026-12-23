@@ -20,6 +20,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -182,7 +183,7 @@ class EventManagerTest {
         ((Student) manager.findUser("S001")).restoreRegistration(ended);
         login("S001");
         assertEquals(RegisterResult.SUCCESS, manager.register(event));
-        assertEquals(List.of(ended, event), manager.listMyRegistrations());
+        assertEquals(List.of(event, ended), manager.listMyRegistrations());
         assertTrue(manager.cancel(event));
         assertFalse(manager.cancel(event));
         assertEquals(List.of(ended), manager.listMyRegistrations());
@@ -275,6 +276,216 @@ class EventManagerTest {
         add(Fixtures.upcoming(host, "E001", 5));
         assertThrows(IllegalArgumentException.class, () -> manager.addEvent(Fixtures.upcoming(host, "E001", 5)));
         assertThrows(IllegalArgumentException.class, () -> manager.addUser(Fixtures.student("S001")));
+    }
+
+    // ---- 帳號 ----
+
+    @ParameterizedTest
+    @ValueSource(strings = {"s001", "Ｓ００１", " s001 "})
+    void 登入編號不分大小寫和全形半形(String id) {
+        assertEquals(LoginResult.SUCCESS, manager.login(id, Fixtures.PASSWORD));
+        assertEquals("S001", manager.getCurrentUser().getId());
+    }
+
+    @Test
+    void 換大小寫不能避開登入鎖定() {
+        for (String id : List.of("S001", "s001", "Ｓ001", "S001")) {
+            assertEquals(LoginResult.INVALID, manager.login(id, "wrong"));
+        }
+        assertEquals(LoginResult.LOCKED, manager.login("s001", "wrong"));
+        assertEquals(LoginResult.LOCKED, manager.login("S001", Fixtures.PASSWORD));
+    }
+
+    @Test
+    void 學生註冊後可以登入_學號統一成大寫() throws Exception {
+        assertEquals("B11223344", manager.registerStudent(" b11223344 ", "林小美", "new-password", "new-password").getId());
+        assertEquals(LoginResult.SUCCESS, manager.login("b11223344", "new-password"));
+        assertEquals("STUDENT", manager.getCurrentUser().getRole());
+        assertFalse(Files.readString(dir.resolve("users.csv")).contains("new-password"));
+    }
+
+    @Test
+    void 註冊資料不合法時拒絕_而且不改檔案() throws Exception {
+        String before = Files.readString(dir.resolve("users.csv"));
+        for (String[] input : new String[][] {
+                {"", "林小美", "new-password", "new-password"}, {null, "林小美", "new-password", "new-password"},
+                {"A,1234", "林小美", "new-password", "new-password"}, {"S01", "林小美", "new-password", "new-password"},
+                {"s001", "冒名者", "new-password", "new-password"}, {"S003", " ", "new-password", "new-password"},
+                {"S003", "林,小美", "new-password", "new-password"}, {"S003", "名".repeat(31), "new-password", "new-password"},
+                {"S003", "林小美", "short12", "short12"}, {"S003", "林小美", "new-password", "New-password"}}) {
+            assertThrows(IllegalArgumentException.class, () ->
+                    manager.registerStudent(input[0], input[1], input[2], input[3]), input[0] + "|" + input[1]);
+        }
+        assertEquals(4, manager.getUsers().size());
+        assertEquals(before, Files.readString(dir.resolve("users.csv")));
+    }
+
+    @Test
+    void 改密碼要先輸入目前的密碼_改完舊密碼失效() throws Exception {
+        assertThrows(SecurityException.class, () -> manager.changePassword("x", "new-password", "new-password"));
+        login("T001");
+        assertThrows(IllegalArgumentException.class, () -> manager.changePassword("wrong", "new-password", "new-password"));
+        assertThrows(IllegalArgumentException.class, () -> manager.changePassword(Fixtures.PASSWORD, "short12", "short12"));
+        manager.changePassword(Fixtures.PASSWORD, "new-password", "new-password");
+        manager.logout();
+        assertEquals(LoginResult.INVALID, manager.login("T001", Fixtures.PASSWORD));
+
+        EventManager reopened = new EventManager(new FileManager(dir));
+        reopened.load();
+        assertEquals(LoginResult.SUCCESS, reopened.login("T001", "new-password"));
+        assertEquals(LoginResult.SUCCESS, reopened.login("T002", Fixtures.PASSWORD));
+    }
+
+    @Test
+    void 註冊和改密碼存檔失敗時會復原() throws Exception {
+        login("S001");
+        Files.createDirectories(dir.resolve("users.csv.tmp/occupied"));
+        assertThrows(IOException.class, () -> manager.changePassword(Fixtures.PASSWORD, "new-password", "new-password"));
+        assertThrows(IOException.class, () -> manager.registerStudent("S003", "林小美", "new-password", "new-password"));
+        assertNull(manager.findUser("S003"));
+        login("S001");
+    }
+
+    // ---- 取消活動、重疊、通知與排序 ----
+
+    @Test
+    void 取消活動後不能報名和編輯_學生列表看不到_名單保留() throws Exception {
+        Event event = add(Fixtures.upcoming(host, "E001", 5));
+        ((Student) manager.findUser("S001")).restoreRegistration(event);
+        login("T002");
+        assertThrows(SecurityException.class, () -> manager.cancelEvent(event));
+        login("S002");
+        assertThrows(SecurityException.class, () -> manager.cancelEvent(event));
+        login("T001");
+        manager.cancelEvent(event);
+        assertThrows(IllegalArgumentException.class, () -> manager.cancelEvent(event));
+        assertThrows(IllegalArgumentException.class, () -> manager.editEvent(event, "x", "y", "",
+                event.getStartTime(), event.getEndTime(), 5));
+        assertEquals(List.of(event), manager.listMyEvents());
+        assertEquals(1, manager.listParticipants(event).size());
+        assertEquals(List.of(), manager.search(""));
+        login("S002");
+        assertEquals(RegisterResult.CANCELLED, manager.register(event));
+        login("S001");
+        assertEquals(List.of(event), manager.listMyRegistrations());
+    }
+
+    @Test
+    void 已開始或結束的活動不能取消() {
+        login("T001");
+        for (Event event : List.of(add(Fixtures.ongoing(host, "E001", 5)), add(Fixtures.ended(host, "E002", 5)))) {
+            assertThrows(IllegalArgumentException.class, () -> manager.cancelEvent(event));
+            assertFalse(event.isCancelled());
+        }
+    }
+
+    @Test
+    void 找出時間重疊的報名_首尾相接和已取消的不算() throws Exception {
+        Event first = add(Fixtures.upcoming(host, "E001", 5));
+        LocalDateTime start = first.getStartTime();
+        Event overlapping = add(otherHost.restoreEvent("E002", "重疊", "禮堂", "", start.plusHours(1), start.plusHours(3), 5));
+        Event following = add(otherHost.restoreEvent("E003", "接續", "禮堂", "", start.plusHours(2), start.plusHours(4), 5));
+        login("S001");
+        assertEquals(List.of(), manager.listConflicts(overlapping));
+        manager.register(first);
+        assertEquals(List.of(first), manager.listConflicts(overlapping));
+        assertEquals(List.of(), manager.listConflicts(following));
+        assertEquals(List.of(), manager.listConflicts(first));
+        login("T001");
+        manager.cancelEvent(first);
+        login("S001");
+        assertEquals(List.of(), manager.listConflicts(overlapping));
+    }
+
+    @Test
+    void 改時間或地點會通知已報名的學生_只留最新一則() throws Exception {
+        Event event = add(Fixtures.upcoming(host, "E001", 5));
+        ((Student) manager.findUser("S001")).restoreRegistration(event);
+        LocalDateTime start = event.getStartTime();
+        login("T001");
+        manager.editEvent(event, "新標題", event.getLocation(), "新說明", start, event.getEndTime(), 9);
+        assertEquals(Map.of(), manager.getNotices());
+        manager.editEvent(event, "新標題", "體育館", "", start, event.getEndTime(), 9);
+        manager.editEvent(event, "新標題", "操場", "", start.plusHours(1), start.plusHours(5), 9);
+        login("S002");
+        assertEquals(List.of(), manager.listMyNotices());
+        login("S001");
+        assertEquals(1, manager.listMyNotices().size());
+        assertTrue(manager.listMyNotices().get(0).contains("操場"));
+        manager.clearMyNotices();
+        assertEquals(List.of(), manager.listMyNotices());
+    }
+
+    @Test
+    void 取消報名後不再收到那個活動的通知() throws Exception {
+        Event event = add(Fixtures.upcoming(host, "E001", 5));
+        ((Student) manager.findUser("S001")).restoreRegistration(event);
+        login("T001");
+        manager.editEvent(event, "x", "體育館", "", event.getStartTime(), event.getEndTime(), 5);
+        login("S001");
+        assertTrue(manager.cancel(event));
+        assertEquals(List.of(), manager.listMyNotices());
+    }
+
+    @Test
+    void 通知存檔失敗時_活動內容和檔案都復原() throws Exception {
+        Event event = add(Fixtures.upcoming(host, "E001", 5));
+        ((Student) manager.findUser("S001")).restoreRegistration(event);
+        manager.save();
+        String before = Files.readString(dir.resolve("events.csv"));
+        login("T001");
+        breakStorage("notices.csv");
+        assertThrows(IOException.class, () -> manager.cancelEvent(event));
+        assertFalse(event.isCancelled());
+        assertEquals(Map.of(), manager.getNotices());
+        assertEquals(before, Files.readString(dir.resolve("events.csv")));
+    }
+
+    @Test
+    void 自己的列表把結束和取消的排後面_最近的在前() throws Exception {
+        LocalDateTime now = Fixtures.now();
+        Event old = add(host.restoreEvent("E001", "很久以前", "禮堂", "", now.minusDays(9), now.minusDays(8), 5));
+        Event recent = add(Fixtures.ended(host, "E002", 5));
+        Event later = add(host.restoreEvent("E003", "較晚", "禮堂", "", now.plusDays(5), now.plusDays(6), 5));
+        Event next = add(Fixtures.upcoming(host, "E004", 5));
+        Event cancelled = add(host.restoreCancelledEvent("E005", "取消", "禮堂", "", now.plusDays(2), now.plusDays(3), 5));
+        for (Event event : List.of(old, recent, later, next, cancelled)) {
+            ((Student) manager.findUser("S001")).restoreRegistration(event);
+        }
+        List<Event> expected = List.of(next, later, cancelled, recent, old);
+        login("T001");
+        assertEquals(expected, manager.listMyEvents());
+        login("S001");
+        assertEquals(expected, manager.listMyRegistrations());
+    }
+
+    @Test
+    void 找出相同的活動_不含自己和已取消的() throws Exception {
+        Event event = add(Fixtures.upcoming(host, "E001", 5));
+        LocalDateTime start = event.getStartTime();
+        login("T001");
+        assertTrue(manager.hasSameEvent(" 活動E001 ", "活動中心", start, null));
+        assertFalse(manager.hasSameEvent("活動E001", "活動中心", start, event));
+        assertFalse(manager.hasSameEvent("活動E001", "活動中心", start.plusDays(7), null));
+        assertFalse(manager.hasSameEvent("活動E001", "禮堂", start, null));
+        manager.cancelEvent(event);
+        assertFalse(manager.hasSameEvent("活動E001", "活動中心", start, null));
+    }
+
+    @Test
+    void 標題_地點_說明太長時拒絕() throws Exception {
+        login("T001");
+        LocalDateTime start = Fixtures.now().plusDays(1);
+        LocalDateTime end = start.plusHours(1);
+        Event event = manager.createEvent("🎉".repeat(60), "地".repeat(60), "說".repeat(500), start, end, 1);
+        for (String[] input : new String[][] {{"題".repeat(61), "地", ""}, {"題", "地".repeat(61), ""},
+                {"題", "地", "說".repeat(501)}}) {
+            assertThrows(IllegalArgumentException.class, () ->
+                    manager.createEvent(input[0], input[1], input[2], start, end, 1));
+            assertThrows(IllegalArgumentException.class, () ->
+                    manager.editEvent(event, input[0], input[1], input[2], start, end, 1));
+        }
+        assertEquals(1, manager.getEvents().size());
     }
 
     // ---- 存檔失敗 ----
