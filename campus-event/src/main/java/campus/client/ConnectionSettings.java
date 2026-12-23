@@ -14,7 +14,7 @@ import java.util.Properties;
  *
  * @param online      是否連線到伺服器
  * @param address     最近使用的伺服器；從來沒有連線過時是空字串
- * @param fingerprint 核對過的識別碼
+ * @param fingerprint 核對過的識別碼，或公開網址的 PUBLIC
  */
 public record ConnectionSettings(boolean online, String address, String fingerprint) {
 
@@ -32,7 +32,7 @@ public record ConnectionSettings(boolean online, String address, String fingerpr
             values.load(reader);
             String address = values.getProperty("address", "");
             String fingerprint = values.getProperty("fingerprint", "");
-            if (!fingerprint.matches("[0-9A-F]{64}")) {
+            if (!fingerprint.equals(ServerConnection.PUBLIC_CERTIFICATE) && !fingerprint.matches("[0-9A-F]{64}")) {
                 return LOCAL;
             }
             return new ConnectionSettings("online".equals(values.getProperty("mode")),

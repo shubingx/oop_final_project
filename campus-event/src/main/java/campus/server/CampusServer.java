@@ -26,7 +26,9 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpsConfigurator;
 import com.sun.net.httpserver.HttpsServer;
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.List;
@@ -61,8 +63,14 @@ public final class CampusServer implements AutoCloseable {
         System.setProperty("sun.net.httpserver.maxRspTime", "30");
     }
 
+    /** 整間教室可能共用同一個對外 IP，所以上限要容得下幾十個人。 */
+    private static final int MAX_FAILED_LOGINS = 60;
+    private static final int MAX_REGISTRATIONS = 100;
+
     private final EventManager manager;
     private final Sessions sessions;
+    private final RateLimiter failedLogins;
+    private final RateLimiter registrations;
     private final HttpsServer server;
     private final String fingerprint;
     private final ExecutorService workers = Executors.newFixedThreadPool(THREADS);
@@ -98,6 +106,8 @@ public final class CampusServer implements AutoCloseable {
             throws IOException {
         this.manager = manager;
         sessions = new Sessions(nanoTime);
+        failedLogins = new RateLimiter(MAX_FAILED_LOGINS, nanoTime);
+        registrations = new RateLimiter(MAX_REGISTRATIONS, nanoTime);
         fingerprint = identity.fingerprint();
         server = HttpsServer.create(new InetSocketAddress(port), BACKLOG);
         server.setHttpsConfigurator(new HttpsConfigurator(identity.createContext()));
@@ -248,9 +258,30 @@ public final class CampusServer implements AutoCloseable {
 
     // ---- 帳號 ----
 
+    /** 使用者的 IP。從本機的 cloudflared 轉進來時，用它標示的來源；其他來源自己填的標示不採用。 */
+    private static InetAddress sourceOf(HttpExchange exchange) {
+        InetAddress direct = exchange.getRemoteAddress().getAddress();
+        String forwarded = exchange.getRequestHeaders().getFirst("CF-Connecting-IP");
+        // 只接受數字格式，否則 getByName 會去查詢網域名稱。
+        if (direct.isLoopbackAddress() && forwarded != null
+                && forwarded.matches("[0-9.]{7,15}|[0-9A-Fa-f.:]*:[0-9A-Fa-f.:]*")) {
+            try {
+                return InetAddress.getByName(forwarded);
+            } catch (UnknownHostException e) {
+                return direct;
+            }
+        }
+        return direct;
+    }
+
     private Object login(HttpExchange exchange) throws IOException {
         Credentials credentials = read(exchange, Credentials.class);
-        String client = exchange.getRemoteAddress().getAddress().getHostAddress();
+        InetAddress source = sourceOf(exchange);
+        String client = source.getHostAddress();
+        // 先計入再驗證，同時送出很多次也不能避開；成功時退回。
+        if (!failedLogins.tryUse(source)) {
+            throw new RequestException(429, "這個網路登入失敗太多次，請 10 分鐘後再試");
+        }
         Authentication authentication =
                 hashing(() -> manager.authenticate(credentials.id(), credentials.password()));
         if (authentication.result() != LoginResult.SUCCESS) {
@@ -258,6 +289,7 @@ public final class CampusServer implements AutoCloseable {
             LOGGER.info("登入失敗（" + authentication.result() + "）：" + client);
             return new LoginReply(authentication.result(), null, null);
         }
+        failedLogins.giveBack(source);
         User user = authentication.user();
         LOGGER.info("登入：" + user.getId() + "，" + client);
         return new LoginReply(LoginResult.SUCCESS, sessions.open(user), manager.runAs(user, () -> view(user)));
@@ -265,9 +297,13 @@ public final class CampusServer implements AutoCloseable {
 
     private Object registerStudent(HttpExchange exchange) throws IOException {
         NewStudent form = read(exchange, NewStudent.class);
+        InetAddress source = sourceOf(exchange);
+        if (!registrations.tryUse(source)) {
+            throw new RequestException(429, "這個網路註冊太多次，請 10 分鐘後再試");
+        }
         Student student = hashing(() ->
                 manager.registerStudent(form.id(), form.name(), form.password(), form.confirmation()));
-        LOGGER.info("註冊：" + student.getId() + "，" + exchange.getRemoteAddress().getAddress().getHostAddress());
+        LOGGER.info("註冊：" + student.getId() + "，" + source.getHostAddress());
         return new Person(student.getId(), student.getName());
     }
 

@@ -198,6 +198,15 @@ class OnlineServiceTest {
         assertEquals("192.168.1.5", ServerAddress.parse(" 192.168.1.5 ").toString());
         assertEquals(8443, ServerAddress.parse("https://my-pc/").port());
         assertEquals("192.168.1.5:9000", ServerAddress.parse("１９２.168.1.5：9000").toString());
+        ServerAddress online = ServerAddress.parse("https://Blue-Sky.trycloudflare.com/");
+        assertEquals(443, online.port());
+        assertTrue(online.isPublic());
+        assertEquals(online, ServerAddress.parse(online.toString()));
+        assertEquals("example.com:8443", ServerAddress.parse("example.com:8443").toString());
+        for (String pinned : new String[] {"203.0.113.5", "203.0.113.5:443", "my-pc", "my-pc.local", "[::1]", "example.com:8443"}) {
+            assertFalse(ServerAddress.parse(pinned).isPublic(), pinned);
+        }
+        assertEquals(8443, ServerAddress.parse("my-pc.local").port());
         for (String wrong : new String[] {"", null, "a b", "http://x", "host:abc", "host:0", "host:70000", "a/b", "u@h"}) {
             assertThrows(IllegalArgumentException.class, () -> ServerAddress.parse(wrong), wrong);
         }
@@ -210,6 +219,9 @@ class OnlineServiceTest {
         ConnectionSettings saved = new ConnectionSettings(true, "192.168.1.5:9000", "AB".repeat(32));
         saved.save(folder);
         assertEquals(saved, ConnectionSettings.load(folder));
+        ConnectionSettings online = new ConnectionSettings(true, "example.com", ServerConnection.PUBLIC_CERTIFICATE);
+        online.save(folder);
+        assertEquals(online, ConnectionSettings.load(folder));
         Files.writeString(folder.resolve("connection.properties"), "mode=online\naddress=a b\nfingerprint=" + "AB".repeat(32));
         assertEquals(ConnectionSettings.LOCAL, ConnectionSettings.load(folder));
         Files.writeString(folder.resolve("connection.properties"), "mode=online\naddress=ok\nfingerprint=1");

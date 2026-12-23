@@ -5,12 +5,14 @@ import campus.model.Student;
 import campus.model.User;
 import campus.service.AccountRules;
 import campus.service.EventManager;
+import campus.service.LoginResult;
 import campus.service.PasswordHasher;
 import campus.storage.FileManager;
 import java.io.Console;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
+import java.util.List;
 
 /** 給管理者用的命令列工具：新增學生或主辦者帳號，以及替忘記密碼的人重設密碼。 */
 public final class AccountTool {
@@ -94,11 +96,22 @@ public final class AccountTool {
      * @throws IllegalArgumentException 密碼太短或找不到帳號
      * @throws IllegalStateException    系統正在執行
      */
-    static String resetPassword(Path directory, String id, String password) throws IOException {
+    public static String resetPassword(Path directory, String id, String password) throws IOException {
         AccountRules.requirePassword(password, password);
         try (FileManager storage = open(directory)) {
             String salt = PasswordHasher.newSalt();
             return storage.replacePassword(id, salt, hash(password, salt));
+        }
+    }
+
+    /** 找出仍在使用指定密碼的帳號，供伺服器對外開放前檢查。 */
+    public static List<String> findAccountsWithPassword(Path directory, List<String> ids, String password)
+            throws IOException {
+        try (FileManager storage = open(directory)) {
+            EventManager manager = new EventManager(storage);
+            manager.load();
+            return ids.stream().filter(id -> manager.authenticate(id, password).result() == LoginResult.SUCCESS)
+                    .toList();
         }
     }
 

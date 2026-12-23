@@ -28,7 +28,8 @@ public final class TestServer implements AutoCloseable {
 
     private void start(int port) throws IOException {
         ByteArrayOutputStream text = new ByteArrayOutputStream();
-        running = ServerMain.open(directory, port, new PrintStream(text, true, StandardCharsets.UTF_8));
+        running = ServerMain.open(new ServerMain.Options(directory, port, false, false), null,
+                new PrintStream(text, true, StandardCharsets.UTF_8));
         output = text.toString(StandardCharsets.UTF_8);
     }
 

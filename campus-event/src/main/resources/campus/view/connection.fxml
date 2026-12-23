@@ -20,8 +20,8 @@
     <VBox spacing="6">
         <RadioButton fx:id="serverButton" text="連線到伺服器" toggleGroup="$mode"/>
         <Label styleClass="hint" text="和其他電腦共用同一份帳號、活動和報名。" wrapText="true"/>
-        <TextField fx:id="addressField" promptText="伺服器位址，例如 192.168.1.5"/>
-        <Label styleClass="hint" text="位址顯示在伺服器的視窗上。兩台電腦要在同一個網路。" wrapText="true"/>
+        <TextField fx:id="addressField" promptText="伺服器給你的網址或位址"/>
+        <Label styleClass="hint" text="可以是公開網址，或 192.168.1.5 這樣的位址。請向管理者詢問。" wrapText="true"/>
     </VBox>
     <HBox alignment="CENTER_RIGHT" spacing="10">
         <Button cancelButton="true" onAction="#close" text="取消"/>

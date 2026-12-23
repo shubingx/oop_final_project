@@ -72,7 +72,8 @@ public class ConnectionController {
     /** 和核對過的識別碼不同時，要由使用者確認才會繼續。 */
     private void connect(ServerAddress address, String fingerprint) {
         ConnectionSettings known = source.getSettings();
-        if (!fingerprint.equals(known.fingerprint())) {
+        // 公開網址的正式憑證已經檢查過，不必由人核對。
+        if (!fingerprint.equals(known.fingerprint()) && !fingerprint.equals(ServerConnection.PUBLIC_CERTIFICATE)) {
             boolean changed = address.toString().equals(known.address());
             String message = (changed ? "注意：這台伺服器的識別碼和上次不同。可能是伺服器重新安裝過，也可能是有人冒充。\n\n"
                     : "第一次連線到這台伺服器。\n\n")
