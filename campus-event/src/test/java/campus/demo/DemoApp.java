@@ -10,6 +10,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import java.util.function.Predicate;
@@ -48,6 +49,10 @@ public class DemoApp extends MainApp {
     private static final int MOVE_STEPS = 25;
     private static final long PAUSE_MILLIS = Integer.getInteger("demo.pause", 900);
     private static final long TIMEOUT_MILLIS = 15_000;
+    /** 錄影時不在畫面上顯示字幕，改成輸出時間和位置，事後再加上字幕和放大效果。 */
+    private static final boolean RECORDING = Boolean.getBoolean("demo.record");
+    private static final Set<String> DETAILS = Set.of(
+            "#sourceLabel", "#descriptionLabel", "#capacityLabel", "#statusLabel", "#participantTitle", "#locationLabel");
 
     private Path data;
     private Path shots;
@@ -85,7 +90,8 @@ public class DemoApp extends MainApp {
                 event("E001", "迎新晚會", "活動中心", today.plusDays(9).atTime(18, 0), 3, 100, "T001", "有表演,也有抽獎"),
                 event("E002", "職涯小講座", "會議室", today.plusDays(2).atTime(12, 0), 1, 1, "T001", "名額只有一位"),
                 event("E003", "攝影展", "藝廊", now.minusHours(1), 5, 50, "T002", "自由參觀"),
-                event("E004", "Java 工作坊", "電腦教室", today.plusDays(5).atTime(13, 30), 3, 30, "T002", "請自備筆電")));
+                event("E004", "Java 工作坊", "電腦教室", today.plusDays(5).atTime(13, 30), 3, 30, "T002", "請自備筆電"),
+                event("E005", "吉他之夜", "禮堂", today.plusDays(9).atTime(19, 0), 2, 40, "T002", "自由點歌")));
         Files.write(data.resolve("registrations.csv"), List.of("eventId,studentId", "E001,S002", "E002,S002"));
     }
 
@@ -156,6 +162,10 @@ public class DemoApp extends MainApp {
         answer("請用 B11223344 登入");
         shot();
 
+        say("忘記密碼時，說明要找管理者重設");
+        click("#forgotLink");
+        answer("聯絡管理者重設密碼");
+
         say("② 學生王小明登入，學號打小寫也可以");
         fill("#idField", "s001");
         fill("#passwordField", "test1234");
@@ -177,7 +187,7 @@ public class DemoApp extends MainApp {
         shot();
         say("只看本系統的活動");
         click("#localSource");
-        expect("#rangeLabel", "4 個活動");
+        expect("#rangeLabel", "5 個活動");
 
         say("④ 點活動卡片，右邊顯示詳情");
         clickCard("迎新晚會");
@@ -192,7 +202,7 @@ public class DemoApp extends MainApp {
         click("#todayButton");
         expect("#rangeLabel", "1 個活動");
         click("#allButton");
-        expect("#rangeLabel", "4 個活動");
+        expect("#rangeLabel", "5 個活動");
 
         say("⑥ 搜尋「java」");
         fill("#searchField", "java");
@@ -208,6 +218,15 @@ public class DemoApp extends MainApp {
         check(onFx(() -> this.<Button>find("#registerButton").isDisabled()
                 && this.<Button>find("#registerButton").getText().equals("已報名")), "已報名時按鈕應停用");
         shot();
+
+        say("時間重疊的活動會先提醒，這裡選擇不報名");
+        fill("#searchField", "吉他");
+        expect("#rangeLabel", "1 個活動");
+        clickCard("吉他之夜");
+        click("#registerButton");
+        answer("時間重疊", false);
+        expect("#capacityLabel", "0／40");
+        fill("#searchField", "");
 
         say("⑧ 額滿的活動不能報名");
         clickCard("職涯小講座");
@@ -249,6 +268,9 @@ public class DemoApp extends MainApp {
         answer("標題不可空白");
         LocalDate day = LocalDate.now().plusDays(12);
         fill("#titleField", "校園路跑");
+        say("填到一半按取消，會先確認才放棄");
+        click(() -> find("#saveButton").getParent().lookup(".button"), "取消");
+        answer("確定要放棄", false);
         fill("#locationField", "操場");
         choose("#startDate", () -> this.<DatePicker>find("#startDate").setValue(day));
         choose("#startTime", () -> this.<ComboBox<LocalTime>>find("#startTime").setValue(LocalTime.of(8, 0)));
@@ -288,8 +310,18 @@ public class DemoApp extends MainApp {
         expect("#statusLabel", "已取消");
         shot();
 
-        say("⑯ 檢查資料已寫進檔案");
-        check(Files.readString(data.resolve("events.csv")).contains("E005,校園路跑,田徑場,"), "events.csv 應有新活動");
+        say("⑯ 變更密碼");
+        click("#passwordButton");
+        await("#currentPasswordField");
+        fill("#currentPasswordField", "test1234");
+        fill("#newPasswordField", "new-password");
+        fill("#confirmPasswordField", "new-password");
+        shot();
+        click("#submitButton");
+        answer("密碼已變更");
+
+        say("⑰ 檢查資料已寫進檔案");
+        check(Files.readString(data.resolve("events.csv")).contains("E006,校園路跑,田徑場,"), "events.csv 應有新活動");
         check(Files.readString(data.resolve("events.csv")).contains(",T001,true,有表演"), "events.csv 應標示已取消");
         List<String> registrations = Files.readAllLines(data.resolve("registrations.csv"));
         check(registrations.contains("E001,S001") && !registrations.contains("E004,S001"), "registrations.csv 不正確");
@@ -305,6 +337,11 @@ public class DemoApp extends MainApp {
     // ---- 操作 ----
 
     private void say(String text) throws Exception {
+        if (RECORDING) {
+            mark("SAY " + text);
+            pause(1);
+            return;
+        }
         onFx(() -> {
             captionText.setText(text);
             if (!caption.isShowing()) {
@@ -320,6 +357,20 @@ public class DemoApp extends MainApp {
         pause(1);
     }
 
+    private static void mark(String text) {
+        System.out.println("@" + System.currentTimeMillis() + " " + text);
+    }
+
+    /** 記下目前最上層視窗的位置，影片會放大到這個範圍。 */
+    private void markFocus() throws Exception {
+        if (RECORDING) {
+            Window top = onFx(() -> Window.getWindows().stream().filter(Stage.class::isInstance)
+                    .reduce((first, second) -> second).orElseThrow());
+            mark(top == stage ? "WIDE" : String.format("FOCUS %.0f %.0f %.0f %.0f",
+                    top.getX(), top.getY(), top.getWidth(), top.getHeight()));
+        }
+    }
+
     private void click(String query) throws Exception {
         click(() -> find(query), query);
     }
@@ -330,11 +381,16 @@ public class DemoApp extends MainApp {
         waitUntil(() -> isOnScreen(target.call()), "找不到 " + name);
         onFx(() -> {
             // 點之前重新對準，避免示範途中有人碰到滑鼠。
-            robot.mouseMove(centerOf(target.call()));
+            Point2D point = centerOf(target.call());
+            robot.mouseMove(point);
+            if (RECORDING) {
+                mark(String.format("CLICK %.0f %.0f", point.getX(), point.getY()));
+            }
             robot.mouseClick(MouseButton.PRIMARY);
             return null;
         });
         pause(1);
+        markFocus();
     }
 
     private void moveTo(Callable<Node> target, String name) throws Exception {
@@ -401,13 +457,20 @@ public class DemoApp extends MainApp {
 
     /** 確認訊息視窗的內容，按下預設按鈕。 */
     private void answer(String expected) throws Exception {
+        answer(expected, true);
+    }
+
+    private void answer(String expected, boolean accept) throws Exception {
         waitUntil(() -> dialog(expected) != null, "沒有出現訊息：" + expected);
         Thread.sleep(400); // 等視窗畫好再截圖
+        markFocus();
         shot();
+        pause(RECORDING ? 2 : 0);
         DialogPane pane = onFx(() -> dialog(expected));
         click(() -> pane.lookupAll(".button").stream()
-                .filter(node -> node instanceof Button button && button.isDefaultButton())
-                .findFirst().orElseThrow(), "預設按鈕");
+                .filter(node -> node instanceof Button button
+                        && (accept ? button.isDefaultButton() : button.isCancelButton()))
+                .findFirst().orElseThrow(), "訊息按鈕");
         waitUntil(() -> dialog(expected) == null, "訊息視窗沒有關閉");
     }
 
@@ -421,6 +484,16 @@ public class DemoApp extends MainApp {
     private void expect(String query, String text) throws Exception {
         waitUntil(() -> this.<Labeled>find(query) != null && this.<Labeled>find(query).getText().contains(text),
                 query + " 應該顯示「" + text + "」");
+        if (RECORDING && DETAILS.contains(query)) {
+            Bounds panel = onFx(() -> {
+                Node node = find(".side-panel");
+                return node.localToScreen(node.getBoundsInLocal());
+            });
+            mark(String.format("FOCUS %.0f %.0f %.0f %.0f",
+                    panel.getMinX(), panel.getMinY(), panel.getWidth(), panel.getHeight() * 0.6));
+            pause(2);
+            mark("WIDE");
+        }
     }
 
     private void await(String... queries) throws Exception {
