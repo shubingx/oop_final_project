@@ -1,7 +1,7 @@
 package campus.view;
 
 import campus.model.Event;
-import campus.service.EventManager;
+import campus.service.CampusService;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -40,7 +40,7 @@ public class EventFormController {
     private TextField descriptionField;
 
     private SceneManager scenes;
-    private EventManager manager;
+    private CampusService manager;
     private Stage dialog;
     private Event event;
     private List<Object> original;
@@ -82,9 +82,9 @@ public class EventFormController {
     }
 
     /** @param target 要編輯的活動；null 代表建立新活動 */
-    void open(SceneManager sceneManager, EventManager eventManager, Stage window, Event target) {
+    void open(SceneManager sceneManager, CampusService service, Stage window, Event target) {
         scenes = sceneManager;
-        manager = eventManager;
+        manager = service;
         dialog = window;
         event = target;
         if (event != null) {
@@ -123,14 +123,17 @@ public class EventFormController {
                     && !scenes.confirm("你已經有標題、地點和開始時間都相同的活動，仍然要儲存嗎？")) {
                 return;
             }
-            if (event == null) {
-                manager.createEvent(title, location, description, start, end, capacity);
-                scenes.showInfo("活動已建立");
-            } else {
-                manager.editEvent(event, title, location, description, start, end, capacity);
-                scenes.showInfo("活動已更新");
-            }
-            dialog.close();
+            scenes.perform(titleField.getScene().getRoot(), () -> {
+                if (event == null) {
+                    manager.createEvent(title, location, description, start, end, capacity);
+                } else {
+                    manager.editEvent(event, title, location, description, start, end, capacity);
+                }
+                return true;
+            }, done -> {
+                scenes.showInfo(event == null ? "活動已建立" : "活動已更新");
+                dialog.close();
+            });
         });
     }
 

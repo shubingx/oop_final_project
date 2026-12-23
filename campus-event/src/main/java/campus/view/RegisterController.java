@@ -1,6 +1,6 @@
 package campus.view;
 
-import campus.service.EventManager;
+import campus.service.CampusService;
 import java.util.function.Consumer;
 import javafx.fxml.FXML;
 import javafx.scene.control.PasswordField;
@@ -23,14 +23,14 @@ public class RegisterController {
     private PasswordField confirmPasswordField;
 
     private SceneManager scenes;
-    private EventManager manager;
+    private CampusService manager;
     private Stage dialog;
     private Consumer<String> onRegistered;
 
     /** @param registered 註冊成功後，用新的學號呼叫 */
-    void open(SceneManager sceneManager, EventManager eventManager, Stage window, Consumer<String> registered) {
+    void open(SceneManager sceneManager, CampusService service, Stage window, Consumer<String> registered) {
         scenes = sceneManager;
-        manager = eventManager;
+        manager = service;
         dialog = window;
         onRegistered = registered;
     }

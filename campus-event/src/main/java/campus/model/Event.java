@@ -19,6 +19,8 @@ public class Event implements Registerable {
     private LocalDateTime endTime;
     private int capacity;
     private boolean cancelled;
+    /** 只知道人數、不知道是誰的報名；連線時，伺服器不會把別人的學號傳給學生。 */
+    private int hiddenParticipants;
 
     /** 活動必須由主辦者建立，請用 {@link Organizer#createEvent}。 */
     Event(String id, String title, String location, String description,
@@ -31,8 +33,8 @@ public class Event implements Registerable {
     /** 更新活動內容；名額不可少於目前報名人數。 */
     void update(String newTitle, String newLocation, String newDescription,
                 LocalDateTime newStart, LocalDateTime newEnd, int newCapacity) {
-        if (newCapacity < participants.size()) {
-            throw new IllegalArgumentException("名額不可少於目前報名人數（" + participants.size() + " 人）");
+        if (newCapacity < getParticipantCount()) {
+            throw new IllegalArgumentException("名額不可少於目前報名人數（" + getParticipantCount() + " 人）");
         }
         assign(newTitle, newLocation, newDescription, newStart, newEnd, newCapacity);
     }
@@ -122,7 +124,7 @@ public class Event implements Registerable {
     }
 
     public boolean isFull() {
-        return participants.size() >= capacity;
+        return getParticipantCount() >= capacity;
     }
 
     /** 活動是否已經開始（包含已結束）。 */
@@ -194,6 +196,16 @@ public class Event implements Registerable {
 
     public Organizer getOrganizer() {
         return organizer;
+    }
+
+    /** 報名人數，包含不知道是誰的報名。 */
+    public int getParticipantCount() {
+        return participants.size() + hiddenParticipants;
+    }
+
+    /** 記下名單以外還有幾個人報名。 */
+    public void hideParticipants(int count) {
+        hiddenParticipants = count;
     }
 
     /** 報名名單（唯讀），依報名順序排列。 */

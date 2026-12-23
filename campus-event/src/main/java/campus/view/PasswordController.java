@@ -1,6 +1,6 @@
 package campus.view;
 
-import campus.service.EventManager;
+import campus.service.CampusService;
 import javafx.fxml.FXML;
 import javafx.scene.control.PasswordField;
 import javafx.scene.layout.VBox;
@@ -19,12 +19,12 @@ public class PasswordController {
     private PasswordField confirmPasswordField;
 
     private SceneManager scenes;
-    private EventManager manager;
+    private CampusService manager;
     private Stage dialog;
 
-    void open(SceneManager sceneManager, EventManager eventManager, Stage window) {
+    void open(SceneManager sceneManager, CampusService service, Stage window) {
         scenes = sceneManager;
-        manager = eventManager;
+        manager = service;
         dialog = window;
     }
 

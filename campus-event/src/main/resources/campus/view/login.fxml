@@ -46,6 +46,11 @@
                     <Region HBox.hgrow="ALWAYS"/>
                     <Hyperlink fx:id="forgotLink" onAction="#explainReset" text="忘記密碼？"/>
                 </HBox>
+                <HBox alignment="CENTER_LEFT" styleClass="login-source">
+                    <Label fx:id="sourceLabel" styleClass="hint"/>
+                    <Region HBox.hgrow="ALWAYS"/>
+                    <Hyperlink fx:id="sourceLink" minWidth="-Infinity" onAction="#changeSource" text="變更連線"/>
+                </HBox>
             </VBox>
         </StackPane>
     </center>

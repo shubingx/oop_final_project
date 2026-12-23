@@ -32,6 +32,7 @@ import javafx.scene.control.TabPane;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
+import javafx.stage.Stage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.io.TempDir;
@@ -97,6 +98,20 @@ abstract class UiTestBase extends FxRobot {
         FxToolkit.registerPrimaryStage();
         application = FxToolkit.setupApplication(TestApp.class);
         WaitForAsyncUtils.waitForFxEvents();
+        waitForFocus();
+    }
+
+    /** 視窗管理員還沒把焦點交給新視窗時，點擊和輸入會遺失。 */
+    private void waitForFocus() throws Exception {
+        Stage stage = (Stage) node("#idField").getScene().getWindow();
+        for (int i = 0; i < 50 && !stage.isFocused(); i++) {
+            interact(() -> {
+                stage.toFront();
+                stage.requestFocus();
+            });
+            Thread.sleep(100);
+        }
+        Thread.sleep(200);
     }
 
     void stop() throws Exception {
@@ -113,7 +128,9 @@ abstract class UiTestBase extends FxRobot {
         clickOn("#loginButton");
         WaitForAsyncUtils.waitFor(20, TimeUnit.SECONDS, () -> {
             Node field = lookup("#idField").tryQuery().orElse(null);
-            return field == null || !((Label) lookup("#errorLabel").query()).getText().isEmpty();
+            // 兩次查詢之間可能剛好換到首頁，所以找不到訊息時也算完成。
+            return field == null || lookup("#errorLabel").tryQueryAs(Label.class)
+                    .map(label -> !label.getText().isEmpty()).orElse(true);
         });
         WaitForAsyncUtils.waitForFxEvents();
     }

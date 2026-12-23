@@ -412,7 +412,7 @@ class EventManagerTest {
         login("S001");
         assertEquals(1, manager.listMyNotices().size());
         assertTrue(manager.listMyNotices().get(0).contains("操場"));
-        manager.clearMyNotices();
+        manager.clearMyNotices(manager.listMyNotices());
         assertEquals(List.of(), manager.listMyNotices());
     }
 

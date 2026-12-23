@@ -23,6 +23,7 @@
             </ImageView>
             <Label styleClass="header-title" text="校園活動管理系統"/>
             <Region HBox.hgrow="ALWAYS"/>
+            <Label fx:id="connectionLabel" managed="false" styleClass="connection" visible="false"/>
             <Label fx:id="userLabel"/>
             <Button fx:id="passwordButton" onAction="#changePassword" text="變更密碼"/>
             <Button fx:id="logoutButton" onAction="#logout" text="登出"/>

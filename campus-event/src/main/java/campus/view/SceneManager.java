@@ -1,11 +1,15 @@
 package campus.view;
 
+import campus.client.ConnectionException;
+import campus.client.DataSource;
+import campus.client.OnlineService;
+import campus.client.SessionExpiredException;
 import campus.model.Event;
 import campus.model.Navigator;
 import campus.model.Organizer;
 import campus.model.Student;
 import campus.official.YuntechService;
-import campus.service.EventManager;
+import campus.service.CampusService;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -21,7 +25,9 @@ import java.util.logging.Logger;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
+import javafx.application.Platform;
 import javafx.concurrent.Task;
+import javafx.css.PseudoClass;
 import javafx.fxml.FXMLLoader;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.Node;
@@ -45,15 +51,17 @@ import javafx.util.Duration;
 /** 切換畫面，並統一顯示訊息視窗。 */
 public class SceneManager implements Navigator {
 
+    private static final Logger LOGGER = Logger.getLogger("campus");
+    private static final PseudoClass OFFLINE = PseudoClass.getPseudoClass("offline");
     private static final String TITLE = "校園活動管理系統";
     private static final double LIST_WIDTH = 460;
-    private static final Duration REFRESH_INTERVAL = Duration.seconds(10);
+    private static final Duration REFRESH_INTERVAL = Duration.seconds(5);
     private static final Duration IDLE_CHECK_INTERVAL = Duration.seconds(1);
     /** 閒置多久自動登出，可用 -Dcampus.idle.seconds=秒數 調整。 */
     private static final int IDLE_SECONDS = 600;
 
     private final Stage stage;
-    private final EventManager manager;
+    private final DataSource source;
     private final OfficialFeed feed;
     private final Consumer<URI> browser;
     private final int idleSeconds = Integer.getInteger("campus.idle.seconds", IDLE_SECONDS);
@@ -61,6 +69,8 @@ public class SceneManager implements Navigator {
     private long lastInput = System.nanoTime();
     /** 作業系統的存檔視窗開著時收不到操作，不計算閒置。 */
     private boolean choosingFile;
+    /** 正在背景向伺服器詢問；還沒回來就不再問一次。 */
+    private boolean syncing;
 
     /** 可能因為權限、輸入或存檔而失敗的操作。 */
     interface Action {
@@ -68,11 +78,12 @@ public class SceneManager implements Navigator {
     }
 
     /**
+     * @param source  目前使用的資料，可以在登入畫面切換
      * @param browser 用瀏覽器開啟網址
      */
-    public SceneManager(Stage stage, EventManager manager, YuntechService yuntech, Consumer<URI> browser) {
+    public SceneManager(Stage stage, DataSource source, YuntechService yuntech, Consumer<URI> browser) {
         this.stage = stage;
-        this.manager = manager;
+        this.source = source;
         this.browser = browser;
         feed = new OfficialFeed(yuntech, this::refresh);
         stage.setTitle(TITLE);
@@ -83,7 +94,7 @@ public class SceneManager implements Navigator {
         stage.setWidth(Math.min(1260, screen.getWidth()));
         stage.setHeight(Math.min(760, screen.getHeight()));
 
-        Timeline timer = new Timeline(new KeyFrame(REFRESH_INTERVAL, event -> refresh()));
+        Timeline timer = new Timeline(new KeyFrame(REFRESH_INTERVAL, event -> update()));
         timer.setCycleCount(Animation.INDEFINITE);
         timer.play();
         Timeline idleTimer = new Timeline(new KeyFrame(IDLE_CHECK_INTERVAL, event -> logoutWhenIdle()));
@@ -97,9 +108,46 @@ public class SceneManager implements Navigator {
         });
     }
 
+    private CampusService manager() {
+        return source.getService();
+    }
+
+    /** 定時更新；連線時先在背景取得伺服器的最新資料。 */
+    private void update() {
+        CampusService service = manager();
+        if (!service.isOnline() || service.getCurrentUser() == null) {
+            refresh();
+            return;
+        }
+        if (syncing) {
+            return;
+        }
+        syncing = true;
+        startThread("sync", () -> {
+            boolean expired = false;
+            try {
+                service.sync();
+            } catch (SessionExpiredException e) {
+                expired = true;
+            } catch (IOException | RuntimeException e) {
+                // 連線狀態會顯示在畫面上方，下次再試。
+                LOGGER.log(Level.FINE, "無法更新", e);
+            }
+            boolean ended = expired;
+            Platform.runLater(() -> {
+                syncing = false;
+                if (ended && service == manager() && service.getCurrentUser() != null) {
+                    endSession("登入已失效，請重新登入");
+                } else {
+                    refresh();
+                }
+            });
+        });
+    }
+
     /** 更新畫面；登入後才讀取雲科的活動。 */
     private void refresh() {
-        if (manager.getCurrentUser() != null) {
+        if (manager().getCurrentUser() != null) {
             feed.update(false);
         }
         current.refresh();
@@ -110,12 +158,17 @@ public class SceneManager implements Navigator {
     }
 
     private void logoutWhenIdle() {
-        if (manager.getCurrentUser() == null || choosingFile
+        if (manager().getCurrentUser() == null || choosingFile
                 || System.nanoTime() - lastInput < TimeUnit.SECONDS.toNanos(idleSeconds)) {
             return;
         }
+        endSession("閒置過久，已自動登出");
+    }
+
+    /** 登出，並在登入畫面說明原因。 */
+    private void endSession(String reason) {
         logout();
-        ((LoginController) current).showMessage("閒置過久，已自動登出");
+        ((LoginController) current).showMessage(reason);
         // 表單和訊息視窗屬於上一位使用者，一併關閉；未儲存的內容不保留。
         List.copyOf(Window.getWindows()).stream()
                 .filter(window -> window instanceof Stage && window != stage).forEach(Window::hide);
@@ -134,6 +187,28 @@ public class SceneManager implements Navigator {
 
     void openPage(URI address) {
         browser.accept(address);
+    }
+
+    boolean isDialogOpen() {
+        return Window.getWindows().stream().anyMatch(window -> window instanceof Stage && window != stage);
+    }
+
+    // ---- 資料來源 ----
+
+    /** 登入畫面上的說明。 */
+    String describeSource() {
+        return manager() instanceof OnlineService online ? "伺服器：" + online.getConnection().getAddress()
+                : "單機使用，資料在這台電腦";
+    }
+
+    /** 在首頁上方顯示連線狀態；單機時不顯示。 */
+    void showConnection(Label label) {
+        if (manager() instanceof OnlineService online) {
+            label.setText(online.getStatus());
+            label.pseudoClassStateChanged(OFFLINE, !online.isConnected());
+            label.setVisible(true);
+            label.setManaged(true);
+        }
     }
 
     // ---- 切換畫面 ----
@@ -155,7 +230,7 @@ public class SceneManager implements Navigator {
 
     /** 登出並回到全新的登入畫面，不保留上一位使用者的內容。 */
     void logout() {
-        manager.logout();
+        manager().logout();
         showLogin();
     }
 
@@ -167,11 +242,11 @@ public class SceneManager implements Navigator {
         } else {
             stage.getScene().setRoot(root);
         }
-        if (manager.getCurrentUser() != null) {
+        if (manager().getCurrentUser() != null) {
             feed.update(false);
         }
         current = loader.getController();
-        current.open(this, manager);
+        current.open(this, manager());
     }
 
     /**
@@ -181,18 +256,28 @@ public class SceneManager implements Navigator {
      */
     void showEventForm(Event event) {
         this.<EventFormController>showDialog("event-form.fxml", event == null ? "建立活動" : "編輯活動",
-                (form, dialog) -> form.open(this, manager, dialog, event));
+                (form, dialog) -> form.open(this, manager(), dialog, event));
     }
 
     /** @param registered 註冊成功後，用新的學號呼叫 */
     void showRegisterForm(Consumer<String> registered) {
         this.<RegisterController>showDialog("register.fxml", "註冊學生帳號",
-                (form, dialog) -> form.open(this, manager, dialog, registered));
+                (form, dialog) -> form.open(this, manager(), dialog, registered));
+    }
+
+    /** 選擇單機或伺服器；換了之後重新開啟登入畫面。 */
+    void showConnectionForm() {
+        CampusService before = manager();
+        this.<ConnectionController>showDialog("connection.fxml", "變更連線",
+                (form, dialog) -> form.open(this, source, dialog));
+        if (manager() != before) {
+            showLogin();
+        }
     }
 
     void showPasswordForm() {
         this.<PasswordController>showDialog("password.fxml", "變更密碼",
-                (form, dialog) -> form.open(this, manager, dialog));
+                (form, dialog) -> form.open(this, manager(), dialog));
     }
 
     /** 開啟表單視窗，直到它關閉。 */
@@ -232,7 +317,11 @@ public class SceneManager implements Navigator {
     }
 
     private void showFailure(Throwable error) {
-        if (error instanceof SecurityException) {
+        if (error instanceof SessionExpiredException) {
+            endSession(error.getMessage());
+        } else if (error instanceof ConnectionException) {
+            showError(error.getMessage());
+        } else if (error instanceof SecurityException) {
             showError("你沒有權限執行這個操作");
         } else if (error instanceof IllegalArgumentException) {
             showError(error.getMessage());
@@ -240,13 +329,13 @@ public class SceneManager implements Navigator {
             showError("無法儲存檔案，這次的操作沒有生效。請確認檔案沒有被其他程式開啟，再試一次。\n\n"
                     + error.getMessage());
         } else {
-            Logger.getLogger("campus").log(Level.SEVERE, "未預期的錯誤", error);
+            LOGGER.log(Level.SEVERE, "未預期的錯誤", error);
             showError("發生未預期的錯誤，詳細內容已記錄在 data/campus.log。");
         }
     }
 
     /**
-     * 在背景執行要計算密碼雜湊的操作。雜湊刻意設計得很慢，放在畫面執行緒會讓視窗停住。
+     * 在背景執行要計算密碼雜湊或等待網路的操作，放在畫面執行緒會讓視窗停住。
      *
      * @param form 執行期間停用的表單
      */
@@ -264,11 +353,37 @@ public class SceneManager implements Navigator {
         task.setOnFailed(event -> {
             form.setDisable(false);
             showFailure(task.getException());
+            refresh();
         });
         form.setDisable(true);
-        Thread thread = new Thread(task, "password");
+        startThread("operation", task);
+    }
+
+    private static void startThread(String name, Runnable task) {
+        Thread thread = new Thread(task, name);
         thread.setDaemon(true);
         thread.start();
+    }
+
+    /**
+     * 執行變更資料的操作。單機時立刻完成；連線時要等伺服器回覆，所以在背景執行。
+     *
+     * @param form 等待期間停用的畫面
+     */
+    <T> void perform(Node form, Callable<T> action, Consumer<T> onSuccess) {
+        if (manager().isOnline()) {
+            runInBackground(form, action, onSuccess);
+            return;
+        }
+        T result;
+        try {
+            result = action.call();
+        } catch (Exception e) {
+            showFailure(e);
+            refresh();
+            return;
+        }
+        onSuccess.accept(result);
     }
 
     void showInfo(String message) {

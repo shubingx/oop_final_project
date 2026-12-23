@@ -1,16 +1,17 @@
 package campus;
 
+import campus.client.DataSource;
+import campus.client.ServerAddress;
+import campus.client.ServerConnection;
 import campus.official.YuntechService;
-import campus.service.EventManager;
+import campus.protocol.Protocol;
 import campus.storage.DataImport;
-import campus.storage.FileManager;
 import campus.view.SceneManager;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.logging.FileHandler;
@@ -22,16 +23,17 @@ import javafx.application.Platform;
 import javafx.scene.image.Image;
 import javafx.stage.Stage;
 
-/** 程式進入點：建立共用的 EventManager，載入資料後開啟登入畫面。 */
+/** 程式進入點：開啟上次使用的資料來源，再顯示登入畫面。 */
 public class MainApp extends Application {
 
     /** 可用 -Dcampus.data.dir=路徑 指定資料夾，預設是執行位置下的 data。 */
     private static final String DATA_DIR_PROPERTY = "campus.data.dir";
     private static final int LOG_LIMIT_BYTES = 1_000_000;
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm");
+    private static final ServerAddress THIS_COMPUTER = new ServerAddress("localhost", Protocol.DEFAULT_PORT);
     private static final Logger LOGGER = Logger.getLogger("campus");
 
-    private FileManager storage;
+    private DataSource source;
     private FileHandler logFile;
 
     @Override
@@ -39,35 +41,33 @@ public class MainApp extends Application {
         // 按鈕和日期選擇器固定用繁體中文，不受作業系統語言影響。
         Locale.setDefault(Locale.TAIWAN);
         Path directory = Path.of(System.getProperty(DATA_DIR_PROPERTY, "data")).toAbsolutePath();
-        storage = new FileManager(directory);
-        EventManager manager = new EventManager(storage);
-        SceneManager scenes = new SceneManager(stage, manager,
+        source = new DataSource(directory);
+        SceneManager scenes = new SceneManager(stage, source,
                 createYuntechService(directory.resolve("cache")), this::browse);
         stage.getIcons().add(new Image(MainApp.class.getResource("view/icon.png").toExternalForm()));
         scenes.showLogin();
 
         List<String> warnings;
         try {
-            offerPreviousData(directory, scenes);
-            if (!storage.tryLock()) {
-                scenes.showError("校園活動管理系統已經開啟，請先關閉另一個視窗。");
-                Platform.exit();
-                return;
+            source.loadSettings();
+            if (!source.getSettings().online()) {
+                offerPreviousData(directory, scenes);
             }
+            warnings = openSource(scenes);
             openLog(directory, scenes);
-            warnings = new ArrayList<>(manager.load());
         } catch (IllegalStateException e) {
             scenes.showError(e.getMessage());
             Platform.exit();
             return;
         } catch (IOException e) {
-            LOGGER.log(Level.SEVERE, "無法讀取資料", e);
-            scenes.showError("無法讀取資料，系統不會修改任何檔案。\n\n" + e.getMessage());
+            reportUnreadable(directory, scenes, e);
             Platform.exit();
             return;
         }
+        // 資料來源已經選好，重新開啟登入畫面。
+        scenes.showLogin();
         stage.setOnCloseRequest(event -> {
-            if (!saveBeforeClose(manager, scenes)) {
+            if (!saveBeforeClose(scenes)) {
                 event.consume();
             }
         });
@@ -77,6 +77,37 @@ public class MainApp extends Application {
             // 等登入視窗畫好再跳出提示。
             Platform.runLater(() -> scenes.showLoadWarnings(warnings));
         }
+    }
+
+    /** 這台電腦正在執行伺服器時，資料由伺服器管理，詢問要不要改成連線到它。 */
+    private List<String> openSource(SceneManager scenes) throws IOException {
+        try {
+            return source.open();
+        } catch (DataSource.InUseException e) {
+            String fingerprint;
+            try {
+                fingerprint = ServerConnection.fetchFingerprint(THIS_COMPUTER);
+            } catch (IOException noServer) {
+                throw e;
+            }
+            if (!scenes.confirm("這台電腦正在執行伺服器，資料由伺服器管理。要連線到它嗎？")) {
+                throw e;
+            }
+            source.useServer(THIS_COMPUTER, fingerprint);
+            return List.of();
+        }
+    }
+
+    private void reportUnreadable(Path directory, SceneManager scenes, IOException error) {
+        try {
+            if (logFile == null) {
+                openLog(directory, scenes);
+            }
+        } catch (IOException e) {
+            error.addSuppressed(e);
+        }
+        LOGGER.log(Level.SEVERE, "無法讀取資料", error);
+        scenes.showError("無法讀取資料，系統不會修改任何檔案。\n\n" + error.getMessage());
     }
 
     /** 第一次開啟新版本時，詢問要不要帶入舊版的資料。 */
@@ -114,9 +145,9 @@ public class MainApp extends Application {
     }
 
     /** 關閉前再存一次；存檔失敗時由使用者決定要不要離開。 */
-    private static boolean saveBeforeClose(EventManager manager, SceneManager scenes) {
+    private boolean saveBeforeClose(SceneManager scenes) {
         try {
-            manager.save();
+            source.save();
             return true;
         } catch (IOException e) {
             LOGGER.log(Level.SEVERE, "關閉前存檔失敗", e);
@@ -130,7 +161,7 @@ public class MainApp extends Application {
             LOGGER.removeHandler(logFile);
             logFile.close();
         }
-        storage.close();
+        source.close();
     }
 
     public static void main(String[] args) {

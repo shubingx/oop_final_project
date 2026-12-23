@@ -53,7 +53,8 @@ sealed interface EventItem {
 
         @Override
         public Object key() {
-            return event;
+            // 連線時每次更新都會換成新的物件，所以用編號辨認。
+            return "本系統 " + event.getId();
         }
 
         @Override
@@ -83,7 +84,7 @@ sealed interface EventItem {
 
         @Override
         public int participants() {
-            return event.getParticipants().size();
+            return event.getParticipantCount();
         }
 
         @Override

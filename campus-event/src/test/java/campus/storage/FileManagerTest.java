@@ -256,7 +256,7 @@ class FileManagerTest {
         assertEquals(1, reopened.findEvent("E001").getParticipants().size());
         login(reopened, "S001");
         assertTrue(reopened.listMyNotices().get(0).contains("已取消"));
-        reopened.clearMyNotices();
+        reopened.clearMyNotices(reopened.listMyNotices());
         assertEquals(List.of("studentId,eventId,message"), read("notices.csv"));
     }
 
@@ -307,7 +307,7 @@ class FileManagerTest {
         Event event = open().findEvent("E001");
         Path target = dir.resolve("名單.csv");
         Files.createDirectories(target.resolve("occupied"));
-        assertThrows(IOException.class, () -> new FileManager(dir).exportParticipants(event, target));
+        assertThrows(IOException.class, () -> FileManager.exportParticipants(event, target));
         assertFalse(Files.exists(dir.resolve("名單.csv.tmp")));
     }
 

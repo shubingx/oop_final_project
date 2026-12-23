@@ -1,7 +1,7 @@
 package campus.view;
 
 import campus.model.Event;
-import campus.service.EventManager;
+import campus.service.CampusService;
 import java.util.List;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
@@ -16,6 +16,8 @@ public class OrganizerController implements ScreenController {
 
     @FXML
     private Label userLabel;
+    @FXML
+    private Label connectionLabel;
     @FXML
     private TabPane tabs;
     @FXML
@@ -44,12 +46,12 @@ public class OrganizerController implements ScreenController {
     private ListView<String> participantList;
 
     private SceneManager scenes;
-    private EventManager manager;
+    private CampusService manager;
 
     @Override
-    public void open(SceneManager sceneManager, EventManager eventManager) {
+    public void open(SceneManager sceneManager, CampusService service) {
         scenes = sceneManager;
-        manager = eventManager;
+        manager = service;
         userLabel.setText(manager.getCurrentUser().getName() + "（主辦者）");
         participantList.setPlaceholder(new Label("還沒有人報名"));
         allTableController.setUp("目前沒有符合的活動", this::showSelection);
@@ -66,6 +68,7 @@ public class OrganizerController implements ScreenController {
         if (manager.getCurrentUser() == null) {
             return; // 訊息視窗開著時閒置登出
         }
+        scenes.showConnection(connectionLabel);
         String keyword = searchField.getText();
         OfficialFeed feed = scenes.getFeed();
         sources.showStatus(feed);
@@ -121,17 +124,18 @@ public class OrganizerController implements ScreenController {
     @FXML
     private void cancelEvent() {
         Event event = myTableController.getSelectedEvent();
-        int count = event.getParticipants().size();
+        int count = event.getParticipantCount();
         if (!scenes.confirm("確定要取消「" + event.getTitle() + "」嗎？取消後不能復原。"
-                + (count == 0 ? "" : "\n\n已報名的 " + count + " 位學生下次登入時會收到通知。"))) {
+                + (count == 0 ? "" : "\n\n已報名的 " + count + " 位學生會收到通知。"))) {
             return;
         }
-        scenes.attempt(() -> {
+        scenes.perform(tabs, () -> {
             manager.cancelEvent(event);
+            return true;
+        }, done -> {
             refresh();
             scenes.showInfo("活動已取消");
         });
-        refresh();
     }
 
     @FXML
@@ -142,10 +146,10 @@ public class OrganizerController implements ScreenController {
     @FXML
     private void export() {
         Event event = myTableController.getSelectedEvent();
-        scenes.chooseCsvTarget(exportFileName(event.getTitle())).ifPresent(target -> scenes.attempt(() -> {
+        scenes.chooseCsvTarget(exportFileName(event.getTitle())).ifPresent(target -> scenes.perform(tabs, () -> {
             manager.exportParticipants(event, target);
-            scenes.showInfo("名單已匯出到\n" + target);
-        }));
+            return true;
+        }, done -> scenes.showInfo("名單已匯出到\n" + target)));
     }
 
     /** 用活動標題產生檔名，並換掉 Windows 檔名不允許的字元。 */

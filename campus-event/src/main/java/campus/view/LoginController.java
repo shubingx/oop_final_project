@@ -1,6 +1,6 @@
 package campus.view;
 
-import campus.service.EventManager;
+import campus.service.CampusService;
 import campus.service.LoginResult;
 import javafx.css.PseudoClass;
 import javafx.fxml.FXML;
@@ -26,9 +26,11 @@ public class LoginController implements ScreenController {
     private PasswordField passwordField;
     @FXML
     private Label errorLabel;
+    @FXML
+    private Label sourceLabel;
 
     private SceneManager scenes;
-    private EventManager manager;
+    private CampusService manager;
 
     @FXML
     private void initialize() {
@@ -44,10 +46,17 @@ public class LoginController implements ScreenController {
     }
 
     @Override
-    public void open(SceneManager sceneManager, EventManager eventManager) {
+    public void open(SceneManager sceneManager, CampusService service) {
         scenes = sceneManager;
-        manager = eventManager;
+        manager = service;
+        sourceLabel.setText(scenes.describeSource());
         idField.requestFocus();
+    }
+
+    /** 選擇使用這台電腦的資料，或連線到伺服器。 */
+    @FXML
+    private void changeSource() {
+        scenes.showConnectionForm();
     }
 
     @FXML
@@ -76,8 +85,8 @@ public class LoginController implements ScreenController {
 
     @FXML
     private void explainReset() {
-        scenes.showInfo("請聯絡管理者重設密碼。\n\n管理者請先關閉系統，執行程式資料夾裡的 manage-accounts.bat，"
-                + "選擇「2 重設密碼」。活動和報名紀錄都不受影響。");
+        scenes.showInfo("請聯絡管理者重設密碼。\n\n管理者請先關閉" + (manager.isOnline() ? "伺服器" : "系統")
+                + "，執行程式資料夾裡的 manage-accounts.bat，選擇「2 重設密碼」。活動和報名紀錄都不受影響。");
     }
 
     private void showResult(LoginResult result) {

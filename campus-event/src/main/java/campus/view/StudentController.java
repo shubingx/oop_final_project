@@ -5,7 +5,7 @@ import campus.model.EventStatus;
 import campus.model.RegisterResult;
 import campus.official.CalendarEntry;
 import campus.official.OfficialActivity;
-import campus.service.EventManager;
+import campus.service.CampusService;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
@@ -33,6 +33,8 @@ public class StudentController implements ScreenController {
 
     @FXML
     private Label userLabel;
+    @FXML
+    private Label connectionLabel;
     @FXML
     private TabPane tabs;
     @FXML
@@ -71,13 +73,15 @@ public class StudentController implements ScreenController {
     private Button cancelButton;
 
     private List<CalendarEntry> shownSchedule;
+    /** 已經跳出過的通知；沒有按確定時不重複打擾。 */
+    private List<String> shownNotices = List.of();
     private SceneManager scenes;
-    private EventManager manager;
+    private CampusService manager;
 
     @Override
-    public void open(SceneManager sceneManager, EventManager eventManager) {
+    public void open(SceneManager sceneManager, CampusService service) {
         scenes = sceneManager;
-        manager = eventManager;
+        manager = service;
         userLabel.setText(manager.getCurrentUser().getName() + "（學生）");
         eventsTableController.setUp("目前沒有符合的活動", this::showSelection);
         registrationsTableController.setUp("你還沒有報名任何活動", this::showSelection);
@@ -88,19 +92,28 @@ public class StudentController implements ScreenController {
         tabs.getSelectionModel().selectedIndexProperty()
                 .addListener((observable, before, after) -> showSelection());
         refresh();
-        // 等首頁畫好再跳出通知。
-        Platform.runLater(this::showNotices);
     }
 
-    /** 顯示報名的活動有哪些變更，看過後清除。 */
+    /** 顯示報名的活動有哪些變更，看過後清除。連線時，登入期間發生的變更也會通知。 */
     private void showNotices() {
-        List<String> notices = manager.getCurrentUser() == null ? List.of() : manager.listMyNotices();
+        // 等待期間可能已經登出，或正在回答另一個視窗。
+        if (tabs.getScene() == null || manager.getCurrentUser() == null || scenes.isDialogOpen()) {
+            return;
+        }
+        List<String> notices = manager.listMyNotices();
+        if (notices.equals(shownNotices)) {
+            return;
+        }
+        shownNotices = notices;
         if (notices.isEmpty()) {
             return;
         }
         boolean read = scenes.showNotices("你報名的活動有變更，共 " + notices.size() + " 則。", notices);
         if (read && manager.getCurrentUser() != null) {
-            scenes.attempt(manager::clearMyNotices);
+            scenes.perform(tabs, () -> {
+                manager.clearMyNotices(notices);
+                return true;
+            }, done -> refresh());
         }
     }
 
@@ -109,12 +122,15 @@ public class StudentController implements ScreenController {
         if (manager.getCurrentUser() == null) {
             return; // 訊息視窗開著時閒置登出
         }
+        scenes.showConnection(connectionLabel);
         sources.showStatus(scenes.getFeed());
         eventsTableController.show(findEvents());
         calendar.refresh();
         showSchedule();
         registrationsTableController.showEvents(manager.listMyRegistrations());
         showSelection();
+        // 等畫面畫好再跳出通知。
+        Platform.runLater(this::showNotices);
     }
 
     /** 開放整學期的服務會讓每天都被標示，所以不計入長期的官方活動。 */
@@ -230,11 +246,15 @@ public class StudentController implements ScreenController {
         }
         setShown(registerButton, isBrowsing() && !official);
         setShown(cancelButton, !isBrowsing());
-        boolean registered = event != null && event.getParticipants().contains(manager.getCurrentUser());
+        boolean registered = event != null && isRegistered(event);
         setShown(registeredLabel, isBrowsing() && registered);
         registerButton.setText(registered ? "已報名" : "報名");
         registerButton.setDisable(event == null || registered || event.getStatus() != EventStatus.OPEN);
         cancelButton.setDisable(event == null || event.hasStarted());
+    }
+
+    private boolean isRegistered(Event event) {
+        return manager.listMyRegistrations().stream().anyMatch(mine -> mine.getId().equals(event.getId()));
     }
 
     private static void setShown(Node node, boolean shown) {
@@ -255,8 +275,7 @@ public class StudentController implements ScreenController {
                 + conflicts.stream().map(StudentController::describe).collect(Collectors.joining("\n")))) {
             return;
         }
-        scenes.attempt(() -> {
-            RegisterResult result = manager.register(event);
+        scenes.perform(tabs, () -> manager.register(event), result -> {
             refresh();
             if (result == RegisterResult.SUCCESS) {
                 scenes.showInfo(result.getMessage());
@@ -264,7 +283,6 @@ public class StudentController implements ScreenController {
                 scenes.showError(result.getMessage());
             }
         });
-        refresh();
     }
 
     private static String describe(Event event) {
@@ -283,8 +301,7 @@ public class StudentController implements ScreenController {
         if (!scenes.confirm("確定要取消報名「" + event.getTitle() + "」嗎？")) {
             return;
         }
-        scenes.attempt(() -> {
-            boolean cancelled = manager.cancel(event);
+        scenes.perform(tabs, () -> manager.cancel(event), cancelled -> {
             refresh();
             if (cancelled) {
                 scenes.showInfo("已取消報名");
@@ -292,7 +309,6 @@ public class StudentController implements ScreenController {
                 scenes.showError("活動已開始，無法取消報名");
             }
         });
-        refresh();
     }
 
     @FXML

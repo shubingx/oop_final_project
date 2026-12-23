@@ -460,7 +460,7 @@ public class FileManager implements AutoCloseable {
     // ---- 匯出與新增帳號 ----
 
     /** 匯出報名名單。加上 BOM 並使用 CRLF，Excel 開啟時中文才不會變成亂碼。 */
-    public void exportParticipants(Event event, Path target) throws IOException {
+    public static void exportParticipants(Event event, Path target) throws IOException {
         StringBuilder text = new StringBuilder(BOM).append("學號,姓名\r\n");
         for (Student student : event.getParticipants()) {
             text.append(toCell(student.getId())).append(',').append(toCell(student.getName())).append("\r\n");

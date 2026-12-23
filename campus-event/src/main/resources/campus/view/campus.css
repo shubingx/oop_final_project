@@ -86,10 +86,14 @@
 
 .login-card .hyperlink, .login-card .hyperlink:visited { -fx-text-fill: -campus-teal; }
 
+.login-source { -fx-border-color: -campus-line transparent transparent transparent; -fx-padding: 10 0 0 0; }
+
 /* 主畫面 */
 .header { -fx-background-color: -campus-teal; -fx-padding: 11 20; -fx-spacing: 12; -fx-alignment: center-left; }
 .header .label { -fx-text-fill: white; }
 .header .header-title { -fx-font-size: 19px; -fx-font-weight: bold; }
+.header .connection { -fx-font-size: 13px; -fx-background-color: #ffffff2e; -fx-background-radius: 10; -fx-padding: 3 10; }
+.header .connection:offline { -fx-background-color: #ffd34d; -fx-text-fill: #4a3a00; -fx-font-weight: bold; }
 .header .button { -fx-background-color: #ffffff99, -campus-teal; -fx-text-fill: white; }
 .header .button:hover { -fx-background-color: white, -campus-teal-dark; }
 .header .button:focused { -fx-background-color: white, -campus-teal; }
