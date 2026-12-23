@@ -71,14 +71,17 @@ class PublicServerTest {
     }
 
     @Test
-    void 大量猜密碼會被擋下_換帳號也沒用() throws Exception {
+    void 大量猜密碼會被擋下_換帳號也沒用_不影響別的來源() throws Exception {
         TestServer.writeSampleData(dir);
         try (TestServer server = new TestServer(dir)) {
             RawClient client = new RawClient(server.address());
+            client.setVisitor("203.0.113.1");
             for (int i = 0; i < 60; i++) {
                 assertEquals(200, client.send("POST", "/api/login", null, new Credentials("X" + i, "guess")).statusCode());
             }
             assertEquals(429, client.send("POST", "/api/login", null, new Credentials("S001", "guess")).statusCode());
+            client.setVisitor("203.0.113.2");
+            assertEquals(200, client.send("POST", "/api/login", null, new Credentials("S001", Fixtures.PASSWORD)).statusCode());
         }
     }
 

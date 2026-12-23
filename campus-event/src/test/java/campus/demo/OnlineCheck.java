@@ -34,7 +34,7 @@ public final class OnlineCheck {
         String run = Long.toString(System.currentTimeMillis() % 100_000_000, 36).toUpperCase();
 
         OnlineService organizer = connect(address, fingerprint);
-        check(organizer.login("T001", "test1234") == LoginResult.SUCCESS, "主辦者登入");
+        check(organizer.login("T001", args.length > 2 ? args[2] : "test1234") == LoginResult.SUCCESS, "主辦者登入");
         LocalDateTime start = LocalDateTime.now().plusDays(3).withSecond(0).withNano(0);
         Event event = organizer.createEvent("連線檢查 " + run, "禮堂", "", start, start.plusHours(1), PLACES);
 

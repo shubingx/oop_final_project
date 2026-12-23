@@ -19,12 +19,18 @@ public final class RawClient {
 
     private final ServerAddress address;
     private final HttpClient client;
+    private String visitor;
 
     public RawClient(ServerAddress address) throws Exception {
         this.address = address;
         SSLContext context = SSLContext.getInstance("TLS");
         context.init(null, new TrustManager[] {new TrustAll()}, null);
         client = HttpClient.newBuilder().sslContext(context).proxy(HttpClient.Builder.NO_PROXY).build();
+    }
+
+    /** 之後的請求都像由 cloudflared 轉進來，並標示這個來源 IP。 */
+    public void setVisitor(String ip) {
+        visitor = ip;
     }
 
     public HttpResponse<String> send(String method, String path, String token, Object body)
@@ -38,6 +44,9 @@ public final class RawClient {
                 .method(method, body == null ? BodyPublishers.noBody() : BodyPublishers.ofString(body));
         if (token != null) {
             request.header("Authorization", "Bearer " + token);
+        }
+        if (visitor != null) {
+            request.header("CF-Connecting-IP", visitor);
         }
         return client.send(request.build(), BodyHandlers.ofString());
     }

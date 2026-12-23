@@ -39,6 +39,8 @@ for file in scripts/windows/*.bat; do
     sed 's/\r*$/\r/' "$file" > "$out/$(basename "$file")" # cmd 需要 CRLF 換行
 done
 git archive HEAD data | tar -x -C "$out" # 只放入庫的範例資料，不帶入本機測試時的變更
+mkdir -p "$out/docs"
 cp README.md "$out/"
+cp docs/對外開放.md "$out/docs/"
 (cd dist && zip -qr campus-event-windows.zip campus-event)
 ls -lh dist/campus-event-windows.zip

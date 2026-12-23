@@ -1,0 +1,24 @@
+[Unit]
+Description=Campus Event Manager server
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=campus-event
+StateDirectory=campus-event
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/opt/campus-event/server.sh /var/lib/campus-event 8443
+Restart=on-failure
+RestartSec=5
+# 1 代表設定或資料有問題，重試也沒有用，要由管理者處理。
+RestartPreventExitStatus=1
+# Java 收到停止訊號並存檔後，會以 143 結束。
+SuccessExitStatus=143
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
