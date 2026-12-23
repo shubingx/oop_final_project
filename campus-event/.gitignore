@@ -12,3 +12,5 @@ data/*.tmp
 data/.lock
 data/*.log*
 data/cache/
+data/connection.properties
+data/server-key.p12

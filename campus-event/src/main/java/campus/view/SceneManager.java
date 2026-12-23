@@ -55,7 +55,8 @@ public class SceneManager implements Navigator {
     private static final PseudoClass OFFLINE = PseudoClass.getPseudoClass("offline");
     private static final String TITLE = "校園活動管理系統";
     private static final double LIST_WIDTH = 460;
-    private static final Duration REFRESH_INTERVAL = Duration.seconds(5);
+    private static final Duration REFRESH_INTERVAL = Duration.seconds(10);
+    private static final Duration SYNC_INTERVAL = Duration.seconds(5);
     private static final Duration IDLE_CHECK_INTERVAL = Duration.seconds(1);
     /** 閒置多久自動登出，可用 -Dcampus.idle.seconds=秒數 調整。 */
     private static final int IDLE_SECONDS = 600;
@@ -94,15 +95,19 @@ public class SceneManager implements Navigator {
         stage.setWidth(Math.min(1260, screen.getWidth()));
         stage.setHeight(Math.min(760, screen.getHeight()));
 
-        Timeline timer = new Timeline(new KeyFrame(REFRESH_INTERVAL, event -> update()));
+        Timeline timer = new Timeline(new KeyFrame(REFRESH_INTERVAL, event -> refresh()));
         timer.setCycleCount(Animation.INDEFINITE);
         timer.play();
+        Timeline syncTimer = new Timeline(new KeyFrame(SYNC_INTERVAL, event -> sync()));
+        syncTimer.setCycleCount(Animation.INDEFINITE);
+        syncTimer.play();
         Timeline idleTimer = new Timeline(new KeyFrame(IDLE_CHECK_INTERVAL, event -> logoutWhenIdle()));
         idleTimer.setCycleCount(Animation.INDEFINITE);
         idleTimer.play();
         watchInput(stage);
         stage.setOnHidden(event -> {
             timer.stop();
+            syncTimer.stop();
             idleTimer.stop();
             feed.close();
         });
@@ -112,21 +117,18 @@ public class SceneManager implements Navigator {
         return source.getService();
     }
 
-    /** 定時更新；連線時先在背景取得伺服器的最新資料。 */
-    private void update() {
-        CampusService service = manager();
-        if (!service.isOnline() || service.getCurrentUser() == null) {
-            refresh();
+    /** 連線時，在背景取得伺服器的最新資料；有變化才重畫，避免打斷正在進行的點擊。 */
+    private void sync() {
+        if (syncing || !(manager() instanceof OnlineService service) || service.getCurrentUser() == null) {
             return;
         }
-        if (syncing) {
-            return;
-        }
+        boolean connectedBefore = service.isConnected();
         syncing = true;
         startThread("sync", () -> {
             boolean expired = false;
+            boolean received = false;
             try {
-                service.sync();
+                received = service.sync();
             } catch (SessionExpiredException e) {
                 expired = true;
             } catch (IOException | RuntimeException e) {
@@ -134,11 +136,12 @@ public class SceneManager implements Navigator {
                 LOGGER.log(Level.FINE, "無法更新", e);
             }
             boolean ended = expired;
+            boolean changed = received || service.isConnected() != connectedBefore;
             Platform.runLater(() -> {
                 syncing = false;
                 if (ended && service == manager() && service.getCurrentUser() != null) {
                     endSession("登入已失效，請重新登入");
-                } else {
+                } else if (changed) {
                     refresh();
                 }
             });

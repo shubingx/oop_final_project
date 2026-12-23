@@ -163,15 +163,16 @@ public final class OnlineService extends CampusService implements AutoCloseable 
     }
 
     @Override
-    public void sync() throws IOException {
+    public boolean sync() throws IOException {
         Session current = session;
         if (current == null) {
-            return;
+            return false;
         }
         String reply = send("GET", "/api/snapshot?since=" + current.view.revision, current.token, null);
         if (reply != null) {
             current.accept(parse(reply, Snapshot.class));
         }
+        return reply != null;
     }
 
     /** 送出變更，並換上伺服器一起傳回的最新資料。 */

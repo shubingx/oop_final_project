@@ -542,4 +542,31 @@ class EventManagerTest {
         assertEquals(originalStart.plusHours(2), event.getEndTime());
         assertEquals(5, event.getCapacity());
     }
+
+    @Test
+    void 只清除看過的通知_沒有通知時不寫檔() throws Exception {
+        manager.addNotice("S001", "E001", "第一則");
+        assertEquals(LoginResult.SUCCESS, manager.login("S001", Fixtures.PASSWORD));
+        long before = manager.getRevision();
+        manager.clearMyNotices(List.of("別的內容"));
+        assertEquals(List.of("第一則"), manager.listMyNotices());
+        manager.clearMyNotices(List.of("第一則"));
+        assertEquals(List.of(), manager.listMyNotices());
+        assertEquals(before + 1, manager.getRevision());
+        manager.logout();
+        assertEquals(LoginResult.SUCCESS, manager.login("S002", Fixtures.PASSWORD));
+        manager.clearMyNotices(List.of("第一則"));
+        assertEquals(before + 1, manager.getRevision());
+    }
+
+    @Test
+    void 以指定使用者執行_失敗後也會還原目前使用者() throws Exception {
+        assertEquals(LoginResult.SUCCESS, manager.login("T001", Fixtures.PASSWORD));
+        assertThrows(SecurityException.class,
+                () -> manager.runAs(manager.findUser("S001"), () -> manager.listMyEvents()));
+        assertEquals("T001", manager.getCurrentUser().getId());
+        assertEquals("S001", manager.<String>runAs(manager.findUser("S001"), () -> manager.getCurrentUser().getId()));
+        assertThrows(IllegalArgumentException.class,
+                () -> manager.changePassword(null, "password9", "password9"));
+    }
 }

@@ -53,8 +53,13 @@ public abstract class CampusService {
         return false;
     }
 
-    /** 向伺服器取得最新資料；單機時資料一定是最新的，不必做任何事。 */
-    public void sync() throws IOException {
+    /**
+     * 向伺服器取得最新資料；單機時資料一定是最新的，不必做任何事。
+     *
+     * @return 有沒有收到新的資料
+     */
+    public boolean sync() throws IOException {
+        return false;
     }
 
     // ---- 瀏覽 ----

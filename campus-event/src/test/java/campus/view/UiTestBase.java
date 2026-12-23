@@ -98,20 +98,26 @@ abstract class UiTestBase extends FxRobot {
         FxToolkit.registerPrimaryStage();
         application = FxToolkit.setupApplication(TestApp.class);
         WaitForAsyncUtils.waitForFxEvents();
-        waitForFocus();
+        waitForWindow();
     }
 
-    /** 視窗管理員還沒把焦點交給新視窗時，點擊和輸入會遺失。 */
-    private void waitForFocus() throws Exception {
+    /**
+     * 等視窗可以操作。第一次開啟時，JavaFX 記得的視窗位置偶爾和視窗管理員放的位置不同，
+     * 滑鼠會點到別的地方；這時移動視窗，讓兩邊重新同步。
+     */
+    private void waitForWindow() {
         Stage stage = (Stage) node("#idField").getScene().getWindow();
-        for (int i = 0; i < 50 && !stage.isFocused(); i++) {
-            interact(() -> {
-                stage.toFront();
-                stage.requestFocus();
-            });
-            Thread.sleep(100);
+        interact(() -> {
+            stage.toFront();
+            stage.requestFocus();
+        });
+        sleep(200);
+        for (int i = 1; i <= 15 && !clickOn("#passwordField").lookup("#passwordField").query().isFocused(); i++) {
+            int step = i;
+            interact(() -> stage.setX(40 + step));
+            sleep(300);
         }
-        Thread.sleep(200);
+        interact(() -> node("#idField").requestFocus());
     }
 
     void stop() throws Exception {
@@ -156,7 +162,19 @@ abstract class UiTestBase extends FxRobot {
     void select(String title) {
         Predicate<Node> isTitleCell = node -> node instanceof Labeled cell
                 && title.equals(cell.getText()) && cell.isVisible();
-        clickOn(from(table()).lookup(isTitleCell).<Node>query());
+        for (int i = 0; i < 5; i++) {
+            try {
+                clickOn(from(table()).lookup(isTitleCell).<Node>query());
+            } catch (RuntimeException e) {
+                sleep(200); // 查詢和點擊之間剛好重畫表格，儲存格已經換掉
+                continue;
+            }
+            EventItem selected = table().getSelectionModel().getSelectedItem();
+            if (selected != null && selected.title().equals(title)) {
+                return;
+            }
+        }
+        throw new AssertionError("選不到活動：" + title);
     }
 
     boolean disabled(String button) {

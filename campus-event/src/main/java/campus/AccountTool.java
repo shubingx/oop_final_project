@@ -106,7 +106,7 @@ public final class AccountTool {
         FileManager storage = new FileManager(directory);
         if (!storage.tryLock()) {
             storage.close();
-            throw new IllegalStateException("請先關閉校園活動管理系統");
+            throw new IllegalStateException("請先關閉校園活動管理系統和伺服器");
         }
         return storage;
     }
