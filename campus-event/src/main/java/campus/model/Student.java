@@ -18,20 +18,22 @@ public class Student extends User {
 
     /** 報名活動；成功時活動名單和自己的紀錄會一起更新。 */
     public RegisterResult registerEvent(Event event) {
-        RegisterResult result = event.register(this);
-        if (result == RegisterResult.SUCCESS) {
-            registeredEvents.add(event);
-        }
-        return result;
+        return event.register(this);
     }
 
-    /** 取消報名；沒有報名或活動已開始時回傳 false。 */
+    /** 取消報名；沒有報名、活動已開始或已取消時回傳 false。 */
     public boolean cancelEvent(Event event) {
-        boolean cancelled = event.cancel(this);
-        if (cancelled) {
-            registeredEvents.remove(event);
-        }
-        return cancelled;
+        return event.cancel(this);
+    }
+
+    /** 只由 {@link Event#register} 呼叫，讓兩邊的紀錄一致。 */
+    void addRegistration(Event event) {
+        registeredEvents.add(event);
+    }
+
+    /** 只由 {@link Event#cancel} 呼叫，讓兩邊的紀錄一致。 */
+    void removeRegistration(Event event) {
+        registeredEvents.remove(event);
     }
 
     /**

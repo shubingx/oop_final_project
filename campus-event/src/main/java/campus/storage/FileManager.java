@@ -31,6 +31,8 @@ public class FileManager implements AutoCloseable {
     /** 執行中會鎖定的檔案；只要開啟過就會留下。 */
     static final String LOCK_FILE = ".lock";
     private static final String BOM = "\uFEFF";
+    /** 活動說明的換行在檔案裡改用這個字元，一個活動才會維持一行。讀取時由 {@link Event} 換回來。 */
+    private static final char STORED_LINE_BREAK = '\u2028';
     private static final int EVENT_FIELDS = 9;
     /** 1.2 以前沒有 cancelled 欄位的活動檔標題。 */
     private static final String OLD_EVENTS_HEADER =
@@ -370,7 +372,8 @@ public class FileManager implements AutoCloseable {
             text.append(String.join(",", event.getId(), event.getTitle(), event.getLocation(),
                     event.getStartTime().toString(), event.getEndTime().toString(),
                     Integer.toString(event.getCapacity()), event.getOrganizer().getId(),
-                    Boolean.toString(event.isCancelled()), event.getDescription())).append('\n');
+                    Boolean.toString(event.isCancelled()),
+                    event.getDescription().replace('\n', STORED_LINE_BREAK))).append('\n');
         }
         return finish(text, events);
     }

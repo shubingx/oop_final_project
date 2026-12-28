@@ -323,7 +323,7 @@ public class EventManager {
         return result;
     }
 
-    /** 取消目前學生的報名；沒有報名或活動已開始時回傳 false。 */
+    /** 取消目前學生的報名；沒有報名、活動已開始或已取消時回傳 false。 */
     public boolean cancel(Event event) throws IOException {
         Student student = requireStudent();
         Runnable undo = undoAll(undoAll(event.snapshot(), student.snapshot()), snapshotNotices());

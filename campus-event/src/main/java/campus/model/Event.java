@@ -42,7 +42,7 @@ public class Event implements Registerable {
                         LocalDateTime newStart, LocalDateTime newEnd, int newCapacity) {
         String checkedTitle = TextRules.requireField(newTitle, "標題");
         String checkedLocation = TextRules.requireField(newLocation, "地點");
-        String checkedDescription = TextRules.requireSingleLine(newDescription, "活動說明");
+        String checkedDescription = TextRules.normalizeLines(newDescription);
         if (newStart == null || newEnd == null) {
             throw new IllegalArgumentException("請選擇開始和結束時間");
         }
@@ -60,7 +60,7 @@ public class Event implements Registerable {
         capacity = newCapacity;
     }
 
-    /** {@inheritDoc} 學生端請用 {@link Student#registerEvent}，兩邊的紀錄才會一起更新。 */
+    /** {@inheritDoc} 成功時，活動名單和學生自己的紀錄會一起更新。 */
     @Override
     public RegisterResult register(Student student) {
         if (cancelled) {
@@ -76,16 +76,21 @@ public class Event implements Registerable {
             return RegisterResult.FULL;
         }
         participants.add(student);
+        student.addRegistration(this);
         return RegisterResult.SUCCESS;
     }
 
-    /** {@inheritDoc} 學生端請用 {@link Student#cancelEvent}，兩邊的紀錄才會一起更新。 */
+    /** {@inheritDoc} 成功時，活動名單和學生自己的紀錄會一起更新。 */
     @Override
     public boolean cancel(Student student) {
-        return !hasStarted() && participants.remove(student);
+        if (cancelled || hasStarted() || !participants.remove(student)) {
+            return false;
+        }
+        student.removeRegistration(this);
+        return true;
     }
 
-    /** 標示為已取消；名單會保留。 */
+    /** 標示為已取消；之後不能報名或取消報名，名單會保留。 */
     void markCancelled() {
         cancelled = true;
     }

@@ -84,7 +84,8 @@ public class MainApp extends Application {
         Path previous = DataImport.findPrevious(directory).orElse(null);
         if (previous != null && scenes.confirm("找到之前使用的資料，要帶入這個版本嗎？\n\n" + previous + "\n最後修改："
                 + DATE_TIME.format(DataImport.lastUsed(previous).toInstant().atZone(ZoneId.systemDefault()))
-                + "\n\n舊版的資料會保留。按取消會使用這個資料夾裡的資料，以後不再詢問。")) {
+                + "\n\n舊版的資料會保留。選擇不帶入會使用這個資料夾裡的資料，以後不再詢問。",
+                "帶入舊資料", "不帶入")) {
             DataImport.copy(previous, directory);
         }
     }
@@ -120,7 +121,7 @@ public class MainApp extends Application {
             return true;
         } catch (IOException e) {
             LOGGER.log(Level.SEVERE, "關閉前存檔失敗", e);
-            return scenes.confirm("關閉前存檔失敗，仍然要離開嗎？\n\n" + e.getMessage());
+            return scenes.confirmRisky("關閉前存檔失敗，仍然要離開嗎？\n\n" + e.getMessage(), "不存檔離開", "返回");
         }
     }
 

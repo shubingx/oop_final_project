@@ -138,7 +138,7 @@ class AccountUiTest extends UiTestBase {
             }
         }).start();
         waitForDialog();
-        answer("要帶入這個版本嗎", ButtonType.OK);
+        choose("要帶入這個版本嗎", "帶入舊資料");
         WaitForAsyncUtils.waitFor(10, TimeUnit.SECONDS, () -> lookup("#idField").tryQuery().isPresent());
         loginAs("S001");
         assertEquals("舊版的王小明（學生）", this.<Label>node("#userLabel").getText());

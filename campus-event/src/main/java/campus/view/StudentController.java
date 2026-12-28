@@ -234,7 +234,7 @@ public class StudentController implements ScreenController {
         setShown(registeredLabel, isBrowsing() && registered);
         registerButton.setText(registered ? "已報名" : "報名");
         registerButton.setDisable(event == null || registered || event.getStatus() != EventStatus.OPEN);
-        cancelButton.setDisable(event == null || event.hasStarted());
+        cancelButton.setDisable(event == null || event.hasStarted() || event.isCancelled());
     }
 
     private static void setShown(Node node, boolean shown) {
@@ -252,7 +252,8 @@ public class StudentController implements ScreenController {
         Event event = currentTable().getSelectedEvent();
         List<Event> conflicts = manager.listConflicts(event);
         if (!conflicts.isEmpty() && !scenes.confirm("這個活動和你已報名的活動時間重疊，仍然要報名嗎？\n\n"
-                + conflicts.stream().map(StudentController::describe).collect(Collectors.joining("\n")))) {
+                + conflicts.stream().map(StudentController::describe).collect(Collectors.joining("\n")),
+                "仍要報名", "先不報名")) {
             return;
         }
         scenes.attempt(() -> {
@@ -280,7 +281,7 @@ public class StudentController implements ScreenController {
     @FXML
     private void cancel() {
         Event event = currentTable().getSelectedEvent();
-        if (!scenes.confirm("確定要取消報名「" + event.getTitle() + "」嗎？")) {
+        if (!scenes.confirmRisky("確定要取消報名「" + event.getTitle() + "」嗎？", "取消報名", "保留報名")) {
             return;
         }
         scenes.attempt(() -> {
@@ -289,7 +290,7 @@ public class StudentController implements ScreenController {
             if (cancelled) {
                 scenes.showInfo("已取消報名");
             } else {
-                scenes.showError("活動已開始，無法取消報名");
+                scenes.showError("活動已開始或已取消，無法取消報名");
             }
         });
         refresh();

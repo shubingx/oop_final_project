@@ -22,8 +22,12 @@ final class TextRules {
         return text;
     }
 
-    /** 檢查可以留白、可以有逗號，但不可換行的欄位。 */
-    static String requireSingleLine(String value, String label) {
+    /** 去掉前後空白，並把各種換行字元統一成 \n。 */
+    static String normalizeLines(String value) {
+        return value == null ? "" : LINE_BREAK.matcher(value.strip()).replaceAll("\n");
+    }
+
+    private static String requireSingleLine(String value, String label) {
         String text = value == null ? "" : value.strip();
         if (LINE_BREAK.matcher(text).find()) {
             throw new IllegalArgumentException(label + "不可換行");

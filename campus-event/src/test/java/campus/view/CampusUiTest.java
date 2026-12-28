@@ -20,6 +20,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.TableColumn;
+import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.stage.Stage;
@@ -202,10 +203,10 @@ class CampusUiTest extends UiTestBase {
 
         select("Java 工作坊");
         clickOn("#cancelButton");
-        answer("確定要取消", ButtonType.CANCEL);
+        choose("確定要取消", "保留報名");
         assertEquals(3, titles().size());
         clickOn("#cancelButton");
-        answer("確定要取消", ButtonType.OK);
+        choose("確定要取消", "取消報名");
         answer("已取消報名", ButtonType.OK);
         assertEquals(List.of("進行中展覽", "結束的比賽"), titles());
         assertFalse(Files.readAllLines(dir.resolve("registrations.csv")).contains("E005,S001"));
@@ -286,7 +287,7 @@ class CampusUiTest extends UiTestBase {
         select("迎新晚會");
         clickOn("#editButton");
         assertEquals("迎新晚會", this.<TextField>node("#titleField").getText());
-        assertEquals("有表演,也有抽獎", this.<TextField>node("#descriptionField").getText());
+        assertEquals("有表演,也有抽獎", this.<TextArea>node("#descriptionField").getText());
         assertEquals("100", this.<Spinner<Integer>>node("#capacitySpinner").getEditor().getText());
         interact(() -> this.<TextField>node("#titleField").setText("迎新之夜"));
         clickOn("#saveButton");

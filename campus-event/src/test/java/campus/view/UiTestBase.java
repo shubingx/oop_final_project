@@ -159,6 +159,15 @@ abstract class UiTestBase extends FxRobot {
         WaitForAsyncUtils.waitForFxEvents();
     }
 
+    /** 確認詢問視窗的內容，並按下指定文字的按鈕。 */
+    void choose(String expected, String button) {
+        WaitForAsyncUtils.waitForFxEvents();
+        ButtonType type = lookup(".dialog-pane").queryAs(DialogPane.class).getButtonTypes().stream()
+                .filter(candidate -> candidate.getText().equals(button)).findFirst()
+                .orElseThrow(() -> new AssertionError("找不到按鈕：" + button));
+        answer(expected, type);
+    }
+
     void fillForm(String title, LocalDate startDate, LocalTime startTime,
                           LocalDate endDate, LocalTime endTime, String capacity) {
         interact(() -> {

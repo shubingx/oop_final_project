@@ -368,6 +368,12 @@ class EventManagerTest {
         assertEquals(RegisterResult.CANCELLED, manager.register(event));
         login("S001");
         assertEquals(List.of(event), manager.listMyRegistrations());
+        assertEquals(1, manager.listMyNotices().size());
+        assertFalse(manager.cancel(event));
+        assertEquals(1, manager.listMyNotices().size());
+        assertEquals(List.of(event), manager.listMyRegistrations());
+        login("T001");
+        assertEquals(1, manager.listParticipants(event).size());
     }
 
     @Test

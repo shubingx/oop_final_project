@@ -122,8 +122,9 @@ public class OrganizerController implements ScreenController {
     private void cancelEvent() {
         Event event = myTableController.getSelectedEvent();
         int count = event.getParticipants().size();
-        if (!scenes.confirm("確定要取消「" + event.getTitle() + "」嗎？取消後不能復原。"
-                + (count == 0 ? "" : "\n\n已報名的 " + count + " 位學生下次登入時會收到通知。"))) {
+        if (!scenes.confirmRisky("確定要取消「" + event.getTitle() + "」嗎？取消後不能復原。"
+                + (count == 0 ? "" : "\n\n已報名的 " + count + " 位學生下次登入時會收到通知。"),
+                "取消活動", "保留活動")) {
             return;
         }
         scenes.attempt(() -> {

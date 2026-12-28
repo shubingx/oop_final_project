@@ -51,6 +51,14 @@
 }
 .text-field:focused { -fx-background-color: -campus-teal, white; -fx-background-insets: 0, 2; }
 
+.text-area {
+    -fx-background-color: -campus-line, white; -fx-background-insets: 0, 1; -fx-background-radius: 8, 7;
+    -fx-padding: 2; -fx-prompt-text-fill: #6b7c85;
+}
+.text-area:focused { -fx-background-color: -campus-teal, white; -fx-background-insets: 0, 2; }
+.text-area > .scroll-pane { -fx-background-color: transparent; }
+.text-area .viewport, .text-area .content { -fx-background-color: white; }
+
 .combo-box, .date-picker > .arrow-button, .spinner .increment-arrow-button, .spinner .decrement-arrow-button {
     -fx-background-color: -campus-line, white; -fx-background-insets: 0, 1;
 }

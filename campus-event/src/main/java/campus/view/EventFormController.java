@@ -12,6 +12,7 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.SpinnerValueFactory.IntegerSpinnerValueFactory;
+import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.stage.Stage;
 import javafx.util.StringConverter;
@@ -37,7 +38,7 @@ public class EventFormController {
     @FXML
     private Spinner<Integer> capacitySpinner;
     @FXML
-    private TextField descriptionField;
+    private TextArea descriptionField;
 
     private SceneManager scenes;
     private EventManager manager;
@@ -120,7 +121,8 @@ public class EventFormController {
             LocalDateTime end = combine(endDate.getValue(), endTime.getValue());
             int capacity = parseCapacity(capacitySpinner.getEditor().getText());
             if (manager.hasSameEvent(title, location, start, event)
-                    && !scenes.confirm("你已經有標題、地點和開始時間都相同的活動，仍然要儲存嗎？")) {
+                    && !scenes.confirm("你已經有標題、地點和開始時間都相同的活動，仍然要儲存嗎？",
+                            "仍要儲存", "返回修改")) {
                 return;
             }
             if (event == null) {
@@ -150,7 +152,8 @@ public class EventFormController {
     /** 內容有修改時，先確認再放棄。 */
     @FXML
     private void close() {
-        if (readFields().equals(original) || scenes.confirm("內容還沒有儲存，確定要放棄嗎？")) {
+        if (readFields().equals(original) 
+                || scenes.confirmRisky("內容還沒有儲存，確定要放棄嗎？", "放棄內容", "繼續編輯")) {
             dialog.close();
         }
     }

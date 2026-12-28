@@ -29,6 +29,8 @@ import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Alert.AlertType;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar.ButtonData;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
@@ -280,10 +282,36 @@ public class SceneManager implements Navigator {
         alert(AlertType.ERROR, message).showAndWait();
     }
 
-    /** 詢問使用者，按下確定時回傳 true。 */
-    public boolean confirm(String message) {
-        Optional<ButtonType> answer = alert(AlertType.CONFIRMATION, message).showAndWait();
-        return answer.isPresent() && answer.get() == ButtonType.OK;
+    /**
+     * 詢問使用者。按鈕直接寫出會做什麼，避免「取消／確定」分不清是取消什麼。
+     *
+     * @param accept  同意的按鈕文字
+     * @param decline 不同意的按鈕文字；按 Esc 或關閉視窗也算不同意
+     * @return 按下同意時是 true
+     */
+    public boolean confirm(String message, String accept, String decline) {
+        return ask(message, accept, decline, false);
+    }
+
+    /** 和 {@link #confirm} 相同，但用於會失去資料的操作：同意的按鈕是紅色，按 Enter 視為不同意。 */
+    public boolean confirmRisky(String message, String accept, String decline) {
+        return ask(message, accept, decline, true);
+    }
+
+    private boolean ask(String message, String accept, String decline, boolean risky) {
+        ButtonType yes = new ButtonType(accept, ButtonData.OK_DONE);
+        ButtonType no = new ButtonType(decline, ButtonData.CANCEL_CLOSE);
+        Alert alert = alert(AlertType.CONFIRMATION, message);
+        alert.getButtonTypes().setAll(yes, no);
+        if (risky) {
+            Button yesButton = (Button) alert.getDialogPane().lookupButton(yes);
+            Button noButton = (Button) alert.getDialogPane().lookupButton(no);
+            yesButton.setDefaultButton(false);
+            yesButton.getStyleClass().add("danger");
+            noButton.setDefaultButton(true);
+            alert.setOnShown(event -> noButton.requestFocus());
+        }
+        return alert.showAndWait().filter(yes::equals).isPresent();
     }
 
     /** 提示啟動時發現的資料問題，明細放在可以捲動的區域。 */

@@ -276,7 +276,7 @@ public class DemoApp extends MainApp {
         choose("#startTime", () -> this.<ComboBox<LocalTime>>find("#startTime").setValue(LocalTime.of(8, 0)));
         choose("#endTime", () -> this.<ComboBox<LocalTime>>find("#endTime").setValue(LocalTime.of(11, 0)));
         choose("#capacitySpinner", () -> this.<Spinner<Integer>>find("#capacitySpinner").getValueFactory().setValue(200));
-        fill("#descriptionField", "3 公里,完賽有獎牌");
+        fill("#descriptionField", "3 公里,完賽有獎牌\n請穿運動鞋");
         shot();
         click("#saveButton");
         answer("活動已建立");
@@ -455,7 +455,7 @@ public class DemoApp extends MainApp {
         click(() -> new ArrayList<>(this.<TabPane>find("#tabs").lookupAll(".tab")).get(index), "分頁");
     }
 
-    /** 確認訊息視窗的內容，按下預設按鈕。 */
+    /** 確認訊息視窗的內容，按下同意的按鈕。 */
     private void answer(String expected) throws Exception {
         answer(expected, true);
     }
@@ -469,7 +469,7 @@ public class DemoApp extends MainApp {
         DialogPane pane = onFx(() -> dialog(expected));
         click(() -> pane.lookupAll(".button").stream()
                 .filter(node -> node instanceof Button button
-                        && (accept ? button.isDefaultButton() : button.isCancelButton()))
+                        && accept != button.isCancelButton())
                 .findFirst().orElseThrow(), "訊息按鈕");
         waitUntil(() -> dialog(expected) == null, "訊息視窗沒有關閉");
     }

@@ -104,6 +104,20 @@ class FileManagerTest {
     }
 
     @Test
+    void 多行說明存成一行_重新開啟後換行和反斜線都不變() throws Exception {
+        EventManager manager = open();
+        manager.login("T001", Fixtures.PASSWORD);
+        LocalDateTime start = Fixtures.now().plusDays(1);
+        String description = "第一行,有逗號\n\n路徑 C:\\new\\n";
+        manager.createEvent("迎新", "禮堂", description, start, start.plusHours(1), 1);
+        assertEquals(2, Files.readString(dir.resolve("events.csv")).lines().count());
+
+        EventManager reopened = open();
+        assertEquals(List.of(), warnings);
+        assertEquals(description, reopened.findEvent("E001").getDescription());
+    }
+
+    @Test
     void 已開始活動的報名紀錄也能還原() throws Exception {
         write("events.csv", EVENTS_HEADER, "E001,舊活動,禮堂,2020-01-01T10:00,2020-01-01T12:00,1,T001,false,");
         write("registrations.csv", REGISTRATIONS_HEADER, "E001,S001");

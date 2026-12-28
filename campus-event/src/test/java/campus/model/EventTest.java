@@ -28,6 +28,29 @@ class EventTest {
     }
 
     @Test
+    void 直接對活動報名和取消_雙方紀錄也一致() {
+        Event event = Fixtures.upcoming(organizer, "E001", 2);
+        assertEquals(RegisterResult.SUCCESS, event.register(first));
+        assertEquals(List.of(first), event.getParticipants());
+        assertEquals(List.of(event), first.getRegisteredEvents());
+        assertEquals(RegisterResult.ALREADY_REGISTERED, first.registerEvent(event));
+        assertTrue(event.cancel(first));
+        assertTrue(event.getParticipants().isEmpty());
+        assertTrue(first.getRegisteredEvents().isEmpty());
+    }
+
+    @Test
+    void 主辦者取消活動後_學生不能取消報名_名單保留() {
+        Event event = Fixtures.upcoming(organizer, "E001", 2);
+        first.registerEvent(event);
+        organizer.cancelEvent(event);
+        assertFalse(first.cancelEvent(event));
+        assertFalse(event.cancel(first));
+        assertEquals(List.of(first), event.getParticipants());
+        assertEquals(List.of(event), first.getRegisteredEvents());
+    }
+
+    @Test
     void 名額一人時第二位學生會被拒絕() {
         Event event = Fixtures.upcoming(organizer, "E001", 1);
         first.registerEvent(event);
@@ -127,7 +150,7 @@ class EventTest {
     }
 
     @Test
-    void 說明可以空白或含逗號_但不可換行() {
+    void 說明可以空白_含逗號或換行() {
         LocalDateTime start = Fixtures.now().plusDays(1);
         Event event = organizer.createEvent("E001", " 迎新 ", " 禮堂 ", "有表演,也有抽獎",
                 start, start.plusHours(1), 1);
@@ -136,8 +159,8 @@ class EventTest {
         assertEquals("有表演,也有抽獎", event.getDescription());
         assertEquals("", organizer.createEvent("E002", "迎新", "禮堂", null,
                 start, start.plusHours(1), 1).getDescription());
-        assertThrows(IllegalArgumentException.class, () ->
-                organizer.createEvent("E003", "迎新", "禮堂", "一\n二", start, start.plusHours(1), 1));
+        assertEquals("一\n二\n\n三", organizer.createEvent("E003", "迎新", "禮堂", " 一\r\n二\r\u2028三\n",
+                start, start.plusHours(1), 1).getDescription());
     }
 
     @Test

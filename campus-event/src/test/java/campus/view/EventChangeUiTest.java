@@ -36,10 +36,10 @@ class EventChangeUiTest extends UiTestBase {
         assertTrue(disabled("#cancelEventButton"));
         select("迎新晚會");
         clickOn("#cancelEventButton");
-        answer("已報名的 1 位學生", ButtonType.CANCEL);
+        choose("已報名的 1 位學生", "保留活動");
         assertEquals("開放中", this.<Label>node("#statusLabel").getText());
         clickOn("#cancelEventButton");
-        answer("取消後不能復原", ButtonType.OK);
+        choose("取消後不能復原", "取消活動");
         answer("活動已取消", ButtonType.OK);
         assertEquals(List.of("小型講座", "迎新晚會", "結束的比賽"), titles());
         assertEquals("已取消", this.<Label>node("#statusLabel").getText());
@@ -58,9 +58,46 @@ class EventChangeUiTest extends UiTestBase {
         assertFalse(titles().contains("迎新晚會"));
         openTab(1);
         assertEquals(List.of("小型講座", "迎新晚會"), titles());
+        select("迎新晚會");
+        assertTrue(disabled("#cancelButton"));
         clickOn("#logoutButton");
         loginAs("S002");
         assertFalse(lookup(".dialog-pane").tryQuery().isPresent());
+    }
+
+    @Test
+    void 取消的確認視窗按_Enter_或_Esc_都不會取消() throws Exception {
+        loginAs("T001");
+        openTab(1);
+        select("迎新晚會");
+        for (KeyCode key : List.of(KeyCode.ENTER, KeyCode.ESCAPE)) {
+            clickOn("#cancelEventButton");
+            WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> lookup(".dialog-pane").tryQuery().isPresent());
+            push(key);
+            WaitForAsyncUtils.waitForFxEvents();
+            assertFalse(lookup(".dialog-pane").tryQuery().isPresent());
+            assertEquals("開放中", this.<Label>node("#statusLabel").getText());
+            // 等作業系統把焦點還給主視窗，太早點擊會被忽略。
+            WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS,
+                    () -> node("#cancelEventButton").getScene().getWindow().isFocused());
+        }
+    }
+
+    @Test
+    void 活動說明可以輸入多行_詳情照原樣顯示() throws Exception {
+        loginAs("T001");
+        openTab(1);
+        select("迎新晚會");
+        clickOn("#editButton");
+        interact(() -> this.<TextArea>node("#descriptionField").clear());
+        clickOn("#descriptionField").write("one").push(KeyCode.ENTER);
+        write("two");
+        assertEquals("one\ntwo", this.<TextArea>node("#descriptionField").getText());
+        push(KeyCode.ESCAPE);
+        choose("確定要放棄", "繼續編輯");
+        clickOn("#saveButton");
+        answer("活動已更新", ButtonType.OK);
+        assertEquals("one\ntwo", this.<Label>node("#descriptionLabel").getText());
     }
 
     @Test
@@ -76,10 +113,10 @@ class EventChangeUiTest extends UiTestBase {
         loginAs("S001");
         select("講座");
         clickOn("#registerButton");
-        answer("晚會", ButtonType.CANCEL);
+        choose("晚會", "先不報名");
         assertEquals("0／9", this.<Label>node("#capacityLabel").getText());
         clickOn("#registerButton");
-        answer("時間重疊", ButtonType.OK);
+        choose("時間重疊", "仍要報名");
         answer("報名成功", ButtonType.OK);
         assertEquals("1／9", this.<Label>node("#capacityLabel").getText());
     }
@@ -99,13 +136,13 @@ class EventChangeUiTest extends UiTestBase {
         clickOn("#createButton");
         clickOn("#titleField").write("half");
         push(KeyCode.ESCAPE);
-        answer("確定要放棄", ButtonType.CANCEL);
+        choose("確定要放棄", "繼續編輯");
         assertEquals("half", this.<TextField>node("#titleField").getText());
         Stage dialog = (Stage) node("#titleField").getScene().getWindow();
         Platform.runLater(() -> dialog.fireEvent(
                 new WindowEvent(dialog, WindowEvent.WINDOW_CLOSE_REQUEST)));
         WaitForAsyncUtils.waitFor(5, TimeUnit.SECONDS, () -> lookup(".dialog-pane").tryQuery().isPresent());
-        answer("確定要放棄", ButtonType.OK);
+        choose("確定要放棄", "放棄內容");
         assertFalse(lookup("#titleField").tryQuery().isPresent());
     }
 
@@ -121,11 +158,11 @@ class EventChangeUiTest extends UiTestBase {
         clickOn("#createButton");
         fillForm("新活動", day, LocalTime.of(18, 0), day, LocalTime.of(20, 0), "25");
         clickOn("#saveButton");
-        answer("都相同的活動", ButtonType.CANCEL);
+        choose("都相同的活動", "返回修改");
         assertEquals(4, titles().size());
         assertTrue(lookup("#titleField").tryQuery().isPresent());
         clickOn("#saveButton");
-        answer("都相同的活動", ButtonType.OK);
+        choose("都相同的活動", "仍要儲存");
         answer("活動已建立", ButtonType.OK);
         assertEquals(5, titles().size());
     }
