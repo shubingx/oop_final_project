@@ -51,6 +51,10 @@ public class DemoApp extends MainApp {
     private static final long TIMEOUT_MILLIS = 15_000;
     /** 錄影時不在畫面上顯示字幕，改成輸出時間和位置，事後再加上字幕和放大效果。 */
     private static final boolean RECORDING = Boolean.getBoolean("demo.record");
+    /** 期末簡報用的精簡流程，錄成 3 分鐘以內的影片。 */
+    private static final boolean BRIEF = Boolean.getBoolean("demo.brief");
+    /** 沿用上一次的示範資料，只確認重新開啟程式後資料還在。 */
+    private static final boolean REOPEN = Boolean.getBoolean("demo.reopen");
     private static final Set<String> DETAILS = Set.of(
             "#sourceLabel", "#descriptionLabel", "#capacityLabel", "#statusLabel", "#participantTitle", "#locationLabel");
 
@@ -72,7 +76,9 @@ public class DemoApp extends MainApp {
         data = Path.of(getParameters().getRaw().get(0));
         shots = Path.of(getParameters().getRaw().get(1));
         Files.createDirectories(shots);
-        writeDemoData();
+        if (!REOPEN) {
+            writeDemoData();
+        }
         System.setProperty("campus.data.dir", data.toString());
     }
 
@@ -105,6 +111,7 @@ public class DemoApp extends MainApp {
     public void start(Stage primaryStage) {
         super.start(primaryStage);
         stage = primaryStage;
+        stage.setMaximized(RECORDING);
         // 示範期間固定在最上層，滑鼠才不會點到其他程式。
         // 只在 Windows 設定：沒有視窗管理員的 Linux 會讓主視窗蓋住自己的對話框。
         if (System.getProperty("os.name").startsWith("Windows")) {
@@ -127,7 +134,13 @@ public class DemoApp extends MainApp {
 
     private void runScript() {
         try {
-            play();
+            if (REOPEN) {
+                playReopen();
+            } else if (BRIEF) {
+                playBrief();
+            } else {
+                play();
+            }
             say("示範完成，每一步的結果都正確");
             Files.writeString(shots.resolve("result.txt"), "PASS\n");
             pause(3);
@@ -327,6 +340,133 @@ public class DemoApp extends MainApp {
         check(registrations.contains("E001,S001") && !registrations.contains("E004,S001"), "registrations.csv 不正確");
         check(Files.readString(data.resolve("users.csv")).contains("B11223344,林小美,STUDENT,"), "users.csv 應有新帳號");
         pause(1);
+    }
+
+    private void playBrief() throws Exception {
+        pause(1);
+        say("學生登入：密碼打錯時，不透露帳號是否存在");
+        login("S001", "wrong");
+        expect("#errorLabel", "帳號或密碼錯誤");
+        pause(1);
+        fill("#passwordField", "test1234");
+        click("#loginButton");
+        await("#searchField");
+        pause(1);
+
+        say("學生首頁：本系統活動與雲科官方活動並列");
+        expect("#officialStatus", "雲科活動更新於");
+        pause(2);
+        say("點月曆日期，只看那一天的活動");
+        click("#localSource");
+        click("#day-" + LocalDate.now().plusDays(5));
+        expect("#rangeLabel", "1 個活動");
+        pause(1);
+        click("#allButton");
+
+        say("報名活動：人數立刻更新，按鈕變成「已報名」");
+        clickCard("迎新晚會");
+        click("#registerButton");
+        answer("報名成功");
+        expect("#capacityLabel", "2／100");
+        check(onFx(() -> this.<Button>find("#registerButton").getText().equals("已報名")), "應顯示已報名");
+
+        say("時間重疊時先提醒，由學生決定");
+        fill("#searchField", "吉他");
+        expect("#rangeLabel", "1 個活動");
+        clickCard("吉他之夜");
+        click("#registerButton");
+        answer("時間重疊", false);
+        fill("#searchField", "");
+
+        say("額滿的活動不能報名");
+        clickCard("職涯小講座");
+        expect("#statusLabel", "額滿");
+        check(onFx(() -> find("#registerButton").isDisabled()), "額滿時報名按鈕應停用");
+
+        say("在「我的報名」查看紀錄，也可以取消報名");
+        clickCard("Java 工作坊");
+        click("#registerButton");
+        answer("報名成功");
+        clickTab(1);
+        clickCard("Java 工作坊");
+        click("#cancelButton");
+        answer("確定要取消");
+        answer("已取消報名");
+
+        say("主辦者登入：同一個登入畫面，開啟不同的首頁");
+        click("#logoutButton");
+        login("T001", "test1234");
+        await("#createButton", "#tabs");
+        pause(1);
+
+        say("我的活動：名單裡有剛才報名的王小明");
+        clickTab(1);
+        clickCard("迎新晚會");
+        expect("#participantTitle", "2 人");
+        pause(2);
+
+        say("建立活動：沒填標題會被擋下，表單保持開啟");
+        click("#createButton");
+        await("#titleField");
+        click("#saveButton");
+        answer("標題不可空白");
+        LocalDate day = LocalDate.now().plusDays(12);
+        fill("#titleField", "校園路跑");
+        fill("#locationField", "操場");
+        choose("#startDate", () -> this.<DatePicker>find("#startDate").setValue(day));
+        choose("#startTime", () -> this.<ComboBox<LocalTime>>find("#startTime").setValue(LocalTime.of(8, 0)));
+        choose("#endTime", () -> this.<ComboBox<LocalTime>>find("#endTime").setValue(LocalTime.of(11, 0)));
+        choose("#capacitySpinner", () -> this.<Spinner<Integer>>find("#capacitySpinner").getValueFactory().setValue(200));
+        fill("#descriptionField", "3 公里,完賽有獎牌\n請穿運動鞋");
+        click("#saveButton");
+        answer("活動已建立");
+
+        say("編輯活動：把地點改成田徑場");
+        clickCard("校園路跑");
+        click("#editButton");
+        await("#titleField");
+        fill("#locationField", "田徑場");
+        click("#saveButton");
+        answer("活動已更新");
+        expect("#locationLabel", "田徑場");
+
+        say("取消活動：不能復原，所以先確認");
+        clickCard("迎新晚會");
+        click("#cancelEventButton");
+        answer("取消後不能復原");
+        answer("活動已取消");
+        expect("#statusLabel", "已取消");
+
+        say("已報名的學生下次登入時會收到通知");
+        click("#logoutButton");
+        login("S001", "test1234");
+        answer("你報名的活動有變更");
+
+        check(Files.readString(data.resolve("events.csv")).contains("E006,校園路跑,田徑場,"), "events.csv 應有新活動");
+        check(Files.readString(data.resolve("events.csv")).contains(",T001,true,有表演"), "events.csv 應標示已取消");
+        List<String> registrations = Files.readAllLines(data.resolve("registrations.csv"));
+        check(registrations.contains("E001,S001") && !registrations.contains("E004,S001"), "registrations.csv 不正確");
+        pause(1);
+    }
+
+    private void playReopen() throws Exception {
+        pause(1);
+        say("關閉程式再重新開啟：活動、名單和取消狀態都還在");
+        login("T001", "test1234");
+        await("#createButton", "#tabs");
+        clickTab(1);
+        clickCard("校園路跑");
+        expect("#locationLabel", "田徑場");
+        clickCard("迎新晚會");
+        expect("#participantTitle", "2 人");
+        expect("#statusLabel", "已取消");
+        pause(1);
+    }
+
+    private void login(String id, String password) throws Exception {
+        fill("#idField", id);
+        fill("#passwordField", password);
+        click("#loginButton");
     }
 
     private static boolean isOfficialTitle(Node node) {
