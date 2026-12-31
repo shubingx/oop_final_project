@@ -65,6 +65,11 @@ public class Student extends User {
         return ROLE;
     }
 
+    @Override
+    public String getRoleName() {
+        return "學生";
+    }
+
     /** 自己報名的活動（唯讀）。 */
     public List<Event> getRegisteredEvents() {
         return Collections.unmodifiableList(registeredEvents);

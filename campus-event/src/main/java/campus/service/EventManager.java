@@ -1,5 +1,6 @@
 package campus.service;
 
+import campus.model.Admin;
 import campus.model.Event;
 import campus.model.Organizer;
 import campus.model.RegisterResult;
@@ -134,6 +135,9 @@ public class EventManager {
             return recordFailure(key);
         }
         failedLogins.remove(key);
+        if (user.isDisabled()) {
+            return LoginResult.DISABLED;
+        }
         currentUser = user;
         return LoginResult.SUCCESS;
     }
@@ -196,7 +200,7 @@ public class EventManager {
      * @throws IllegalArgumentException 資料不合法或學號已有人使用
      */
     public Student registerStudent(String id, String name, String password, String confirmation) throws IOException {
-        String studentId = AccountRules.requireStudentId(id);
+        String studentId = AccountRules.requireId(id, "學號");
         AccountRules.requireName(name);
         AccountRules.requirePassword(password, confirmation);
         if (isIdTaken(studentId)) {
@@ -219,6 +223,10 @@ public class EventManager {
         if (!passwordMatches(user, current == null ? "" : current)) {
             throw new IllegalArgumentException("目前的密碼錯誤");
         }
+        replacePassword(user, password);
+    }
+
+    private void replacePassword(User user, String password) throws IOException {
         String oldSalt = user.getSalt();
         String oldHash = user.getPasswordHash();
         String salt = PasswordHasher.newSalt();
@@ -490,7 +498,72 @@ public class EventManager {
         return String.format(Locale.ROOT, "E%03d", max + 1);
     }
 
+    // ---- 管理者 ----
+
+    /** 編號或姓名包含關鍵字的所有帳號，依編號排列；只有管理者可以呼叫。 */
+    public List<User> listAccounts(String keyword) {
+        requireAdmin();
+        String name = keyword == null ? "" : keyword.strip().toLowerCase(Locale.ROOT);
+        String id = AccountRules.normalizeId(keyword);
+        return users.values().stream()
+                .filter(user -> AccountRules.normalizeId(user.getId()).contains(id)
+                        || user.getName().toLowerCase(Locale.ROOT).contains(name))
+                .sorted(Comparator.comparing(User::getId))
+                .toList();
+    }
+
+    /**
+     * 由管理者建立帳號。
+     *
+     * @param role 角色代號，例如 {@link Organizer#ROLE}
+     * @throws IllegalArgumentException 資料不合法或編號已有人使用
+     */
+    public User createAccount(String role, String id, String name, String password, String confirmation)
+            throws IOException {
+        requireAdmin();
+        String accountId = AccountRules.requireId(id, "編號");
+        AccountRules.requireName(name);
+        AccountRules.requirePassword(password, confirmation);
+        if (isIdTaken(accountId)) {
+            throw new IllegalArgumentException("編號已有人使用（" + accountId + "）");
+        }
+        String salt = PasswordHasher.newSalt();
+        User user = AccountRules.createUser(role, accountId, name, salt, hash(password, salt));
+        addUser(user);
+        saveUsersOrUndo(() -> users.remove(accountId));
+        return user;
+    }
+
+    /** 由管理者替別人重設密碼，並解除登入錯誤造成的暫停。自己的密碼要用 {@link #changePassword}。 */
+    public void resetPassword(User user, String password, String confirmation) throws IOException {
+        requireOtherAccount(user, "自己的密碼請用「變更密碼」修改");
+        AccountRules.requirePassword(password, confirmation);
+        replacePassword(user, password);
+        failedLogins.remove(AccountRules.normalizeId(user.getId()));
+    }
+
+    /** 由管理者停用或啟用帳號。不能停用自己，所以一定還有一個管理者能登入。 */
+    public void setAccountDisabled(User user, boolean disabled) throws IOException {
+        requireOtherAccount(user, "不能停用自己的帳號");
+        boolean before = user.isDisabled();
+        user.setDisabled(disabled);
+        saveUsersOrUndo(() -> user.setDisabled(before));
+    }
+
     // ---- 權限與復原 ----
+
+    private Admin requireAdmin() {
+        if (currentUser instanceof Admin admin) {
+            return admin;
+        }
+        throw new SecurityException("只有管理者能執行這個操作");
+    }
+
+    private void requireOtherAccount(User user, String message) {
+        if (user == requireAdmin()) {
+            throw new IllegalArgumentException(message);
+        }
+    }
 
     private Student requireStudent() {
         if (currentUser instanceof Student student) {

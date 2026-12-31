@@ -44,12 +44,35 @@ class AccountToolTest {
     }
 
     @Test
+    void 可以建立第一個管理者() throws Exception {
+        add("A001", "系統管理員", "3", "p@ssword-A001");
+        EventManager manager = new EventManager(new FileManager(dir));
+        manager.load();
+        assertEquals(LoginResult.SUCCESS, manager.login("A001", "p@ssword-A001"));
+        assertEquals("ADMIN", manager.getCurrentUser().getRole());
+    }
+
+    @Test
+    void 工具重設管理者密碼_停用的帳號仍是停用() throws Exception {
+        List<String> lines = new ArrayList<>(Fixtures.USERS);
+        lines.set(1, lines.get(1) + ",disabled");
+        lines.add(Fixtures.ADMIN);
+        Files.write(dir.resolve("users.csv"), lines);
+        AccountTool.resetPassword(dir, "A001", "new-password");
+        AccountTool.resetPassword(dir, "S001", "new-password");
+        EventManager manager = new EventManager(new FileManager(dir));
+        assertEquals(List.of(), manager.load());
+        assertEquals(LoginResult.SUCCESS, manager.login("A001", "new-password"));
+        assertEquals(LoginResult.DISABLED, manager.login("S001", "new-password"));
+    }
+
+    @Test
     void 編號重複_密碼太短_角色錯誤都會拒絕_而且不改檔案() throws Exception {
         String before = Files.readString(dir.resolve("users.csv"));
         assertThrows(IllegalArgumentException.class, () -> add("S001", "冒名者", "1", "long-enough"));
         assertThrows(IllegalArgumentException.class, () -> add("ｓ001", "冒名者", "1", "long-enough"));
         assertThrows(IllegalArgumentException.class, () -> add("S003", "林小美", "1", "short12"));
-        assertThrows(IllegalArgumentException.class, () -> add("S003", "林小美", "3", "long-enough"));
+        assertThrows(IllegalArgumentException.class, () -> add("S003", "林小美", "4", "long-enough"));
         assertThrows(IllegalArgumentException.class, () -> add("S003", "林,小美", "1", "long-enough"));
         assertEquals(before, Files.readString(dir.resolve("users.csv")));
     }

@@ -203,6 +203,10 @@
 .card-time { -fx-font-size: 12px; -fx-font-weight: bold; }
 .card-capacity { -fx-spacing: 5; -fx-alignment: center-left; }
 
+/* 帳號管理 */
+.page-title { -fx-font-size: 19px; -fx-font-weight: bold; }
+.account-table { -fx-fixed-cell-size: 50; }
+
 .progress-bar { -fx-pref-height: 7; -fx-min-height: 7; -fx-max-height: 7; }
 .progress-bar > .track { -fx-background-color: #dde6eb; -fx-background-insets: 0; -fx-background-radius: 4; }
 .progress-bar > .bar { -fx-background-color: -campus-teal; -fx-background-insets: 0; -fx-background-radius: 4; -fx-padding: 0; }

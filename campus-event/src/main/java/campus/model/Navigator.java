@@ -7,5 +7,7 @@ public interface Navigator {
 
     void showOrganizerHome(Organizer organizer);
 
+    void showAdminHome(Admin admin);
+
     void showLogin();
 }

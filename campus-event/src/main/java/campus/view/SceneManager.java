@@ -1,9 +1,11 @@
 package campus.view;
 
+import campus.model.Admin;
 import campus.model.Event;
 import campus.model.Navigator;
 import campus.model.Organizer;
 import campus.model.Student;
+import campus.model.User;
 import campus.official.OfficialActivity;
 import campus.official.YuntechService;
 import campus.service.EventManager;
@@ -184,6 +186,11 @@ public class SceneManager implements Navigator {
         show("organizer.fxml");
     }
 
+    @Override
+    public void showAdminHome(Admin admin) {
+        show("admin.fxml");
+    }
+
     /** 登出並回到全新的登入畫面，不保留上一位使用者的內容。 */
     void logout() {
         manager.logout();
@@ -224,6 +231,18 @@ public class SceneManager implements Navigator {
     void showPasswordForm() {
         this.<PasswordController>showDialog("password.fxml", "變更密碼",
                 (form, dialog) -> form.open(this, manager, dialog));
+    }
+
+    /** @param created 帳號建立後，用新的編號呼叫 */
+    void showAccountForm(Consumer<String> created) {
+        this.<AccountFormController>showDialog("account-form.fxml", "新增帳號",
+                (form, dialog) -> form.open(this, manager, dialog, created));
+    }
+
+    /** 管理者替別人重設密碼。 */
+    void showResetPasswordForm(User user) {
+        this.<PasswordController>showDialog("password.fxml", "重設密碼",
+                (form, dialog) -> form.openReset(this, manager, dialog, user));
     }
 
     /** 開啟表單視窗，直到它關閉。 */

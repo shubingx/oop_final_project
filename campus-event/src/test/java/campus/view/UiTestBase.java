@@ -51,6 +51,9 @@ abstract class UiTestBase extends FxRobot {
 
     Application application;
 
+    /** 測試資料要不要包含管理者。 */
+    boolean admin;
+
     /** 真正的程式，只換掉對外連線和瀏覽器。 */
     public static class TestApp extends MainApp {
         @Override
@@ -73,7 +76,11 @@ abstract class UiTestBase extends FxRobot {
     void setUp() throws Exception {
         OPENED.clear();
         prepareWebsite();
-        Fixtures.writeUsers(dir);
+        if (admin) {
+            Fixtures.writeUsersWithAdmin(dir);
+        } else {
+            Fixtures.writeUsers(dir);
+        }
         LocalDateTime now = Fixtures.now();
         Files.write(dir.resolve("events.csv"), List.of(
                 "id,title,location,startTime,endTime,capacity,organizerId,description",
@@ -108,14 +115,30 @@ abstract class UiTestBase extends FxRobot {
     // ---- 操作輔助 ----
 
     void login(String id, String password) throws Exception {
-        clickOn("#idField").write(id);
-        clickOn("#passwordField").write(password);
+        focus("#idField");
+        write(id);
+        focus("#passwordField");
+        write(password);
         clickOn("#loginButton");
         WaitForAsyncUtils.waitFor(20, TimeUnit.SECONDS, () -> {
-            Node field = lookup("#idField").tryQuery().orElse(null);
-            return field == null || !((Label) lookup("#errorLabel").query()).getText().isEmpty();
+            // 查詢途中畫面可能剛好切換，所以找不到訊息標籤也代表已經離開登入畫面。
+            Label error = (Label) lookup("#errorLabel").tryQuery().orElse(null);
+            return error == null || !error.getText().isEmpty();
         });
         WaitForAsyncUtils.waitForFxEvents();
+    }
+
+    /** 虛擬螢幕偶爾會漏掉視窗剛出現時的點擊，所以確認欄位取得焦點後才輸入。 */
+    private void focus(String field) {
+        for (int i = 0; i < 20; i++) {
+            clickOn(field);
+            WaitForAsyncUtils.waitForFxEvents();
+            if (lookup(field).query().isFocused()) {
+                return;
+            }
+            sleep(200);
+        }
+        throw new AssertionError("點擊沒有作用：" + field);
     }
 
     void loginAs(String id) throws Exception {

@@ -1,5 +1,6 @@
 package campus;
 
+import campus.model.Admin;
 import campus.model.Organizer;
 import campus.model.Student;
 import campus.model.User;
@@ -12,7 +13,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 
-/** 給管理者用的命令列工具：新增學生或主辦者帳號，以及替忘記密碼的人重設密碼。 */
+/** 給管理者用的命令列工具：建立第一個管理者帳號，也可以新增其他帳號和重設密碼。 */
 public final class AccountTool {
 
     private AccountTool() {
@@ -42,7 +43,7 @@ public final class AccountTool {
     private static void askNewAccount(Console console, Path directory) throws IOException {
         String id = console.readLine("學號或員工編號：");
         String name = console.readLine("姓名或單位名稱：");
-        String role = console.readLine("角色（1 學生，2 主辦者）：");
+        String role = console.readLine("角色（1 學生，2 主辦者，3 管理者）：");
         User user = addAccount(directory, id, name, role, askPassword(console));
         console.printf("已新增帳號 %s（%s）%n", user.getId(), user.getName());
     }
@@ -68,7 +69,7 @@ public final class AccountTool {
     /**
      * 檢查資料並寫入 users.csv。
      *
-     * @param role "1" 代表學生，"2" 代表主辦者
+     * @param role "1" 代表學生，"2" 代表主辦者，"3" 代表管理者
      * @throws IllegalArgumentException 資料不合法或編號已存在
      * @throws IllegalStateException    系統正在執行
      */
@@ -113,12 +114,13 @@ public final class AccountTool {
 
     private static User createUser(String id, String name, String role, String password) {
         String salt = PasswordHasher.newSalt();
-        String hash = hash(password, salt);
-        return switch (role == null ? "" : role.strip()) {
-            case "1" -> new Student(id, name, salt, hash);
-            case "2" -> new Organizer(id, name, salt, hash);
-            default -> throw new IllegalArgumentException("角色只能輸入 1 或 2");
+        String code = switch (role == null ? "" : role.strip()) {
+            case "1" -> Student.ROLE;
+            case "2" -> Organizer.ROLE;
+            case "3" -> Admin.ROLE;
+            default -> throw new IllegalArgumentException("角色只能輸入 1、2 或 3");
         };
+        return AccountRules.createUser(code, id, name, salt, hash(password, salt));
     }
 
     private static String hash(String password, String salt) {

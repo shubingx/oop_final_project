@@ -1,5 +1,6 @@
 package campus.storage;
 
+import campus.model.Admin;
 import campus.model.Event;
 import campus.model.Organizer;
 import campus.model.Student;
@@ -35,6 +36,8 @@ public class FileManager implements AutoCloseable {
     private static final String BOM = "\uFEFF";
     /** 活動說明的換行在檔案裡改用這個字元，一個活動才會維持一行。讀取時由 {@link Event} 換回來。 */
     private static final char STORED_LINE_BREAK = '\u2028';
+    /** 停用的帳號在行尾多這一欄；沒有停用的行和舊版格式相同，舊檔案不必轉換。 */
+    private static final String DISABLED = "disabled";
     private static final int EVENT_FIELDS = 9;
     private static final int OFFICIAL_FIELDS = 7;
     /** 1.2 以前沒有 cancelled 欄位的活動檔標題。 */
@@ -160,12 +163,14 @@ public class FileManager implements AutoCloseable {
         List<String> lines = text.lines().toList();
         file.rejected.clear();
         String first = lines.isEmpty() ? "" : lines.get(0).strip();
+        // 有停用的帳號時，Excel 存檔會在標題列尾端補逗號。
+        boolean hasHeader = first.replaceAll(",+$", "").equals(file.header);
         boolean oldHeader = file == events && first.equals(OLD_EVENTS_HEADER);
         boolean oldEvents = oldHeader || (file == events && !first.equals(file.header) && !hasCancelledField(first));
         boolean dropped = false;
         for (int i = 0; i < lines.size(); i++) {
             String line = lines.get(i);
-            if (line.isBlank() || (i == 0 && (oldHeader || line.strip().equals(file.header)))) {
+            if (line.isBlank() || (i == 0 && (oldHeader || hasHeader))) {
                 continue;
             }
             if (i == 0) {
@@ -227,18 +232,21 @@ public class FileManager implements AutoCloseable {
         String id = fields[0];
         String name = fields[1];
         String salt = fields[3].strip();
-        String hash = fields[4].strip();
+        String[] rest = fields[4].split(",", 2);
+        String hash = rest[0].strip();
+        String state = rest.length < 2 ? "" : rest[1].strip();
+        if (!state.isEmpty() && !state.equals(DISABLED)) {
+            throw new IllegalArgumentException("密碼後面的欄位只能是 " + DISABLED + " 或空白");
+        }
         try {
             Base64.getDecoder().decode(salt);
             Base64.getDecoder().decode(hash);
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("密碼欄位格式錯誤", e);
         }
-        return switch (fields[2].strip()) {
-            case Student.ROLE -> new Student(id, name, salt, hash);
-            case Organizer.ROLE -> new Organizer(id, name, salt, hash);
-            default -> throw new IllegalArgumentException("不認識的角色（" + fields[2] + "）");
-        };
+        User user = AccountRules.createUser(fields[2].strip(), id, name, salt, hash);
+        user.setDisabled(!state.isEmpty());
+        return user;
     }
 
     private static void parseEvent(String line, EventManager manager) {
@@ -394,7 +402,7 @@ public class FileManager implements AutoCloseable {
 
     private static String toLine(User user) {
         return String.join(",", user.getId(), user.getName(), user.getRole(),
-                user.getSalt(), user.getPasswordHash());
+                user.getSalt(), user.getPasswordHash()) + (user.isDisabled() ? "," + DISABLED : "");
     }
 
     private String serializeEvents(EventManager manager) {
@@ -547,10 +555,12 @@ public class FileManager implements AutoCloseable {
             throw new IllegalArgumentException("找不到帳號（" + id + "）");
         }
         String[] fields = lines.get(index).split(",");
-        if (fields.length < 3 || !List.of(Student.ROLE, Organizer.ROLE).contains(fields[2].strip())) {
+        if (fields.length < 3 || !List.of(Student.ROLE, Organizer.ROLE, Admin.ROLE).contains(fields[2].strip())) {
             throw new IllegalArgumentException("這個帳號缺少姓名或角色，請先修正 users.csv");
         }
-        lines.set(index, String.join(",", fields[0], fields[1], fields[2], salt, hash));
+        boolean disabled = fields.length > 5 && fields[5].strip().equals(DISABLED);
+        lines.set(index, String.join(",", fields[0], fields[1], fields[2], salt, hash)
+                + (disabled ? "," + DISABLED : ""));
         replace(users.path, String.join("\n", lines) + "\n");
         return fields[1].strip();
     }

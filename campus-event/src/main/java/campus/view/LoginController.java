@@ -76,8 +76,8 @@ public class LoginController implements ScreenController {
 
     @FXML
     private void explainReset() {
-        scenes.showInfo("請聯絡管理者重設密碼。\n\n管理者請先關閉系統，執行程式資料夾裡的 manage-accounts.bat，"
-                + "選擇「2 重設密碼」。活動和報名紀錄都不受影響。");
+        scenes.showInfo("請聯絡管理者重設密碼，活動和報名紀錄都不受影響。\n\n管理者登入後，在帳號管理選取帳號，再按「重設密碼」。"
+                + "管理者自己忘記密碼時，請先關閉系統，執行程式資料夾裡的 manage-accounts.bat。");
     }
 
     private void showResult(LoginResult result) {

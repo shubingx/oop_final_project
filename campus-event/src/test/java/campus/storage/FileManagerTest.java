@@ -162,7 +162,7 @@ class FileManagerTest {
     void 錯誤的使用者不會載入_但會提示並留在檔案裡() throws Exception {
         List<String> lines = new ArrayList<>(Fixtures.USERS);
         lines.add("S001,冒名者,ORGANIZER,,");
-        lines.add("S003,角色錯誤,ADMIN,,");
+        lines.add("S003,角色錯誤,BOSS,,");
         lines.add("S004,欄位不足,STUDENT");
         lines.add("S005,雜湊不是 Base64,STUDENT,%%%,%%%");
         lines.add(",沒有編號,STUDENT,,");

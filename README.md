@@ -8,10 +8,15 @@
 | --- | --- |
 | ![建立活動的表單](campus-event/docs/images/建立活動.png) | ![取消活動的確認視窗](campus-event/docs/images/取消活動.png) |
 
+管理者登入後的帳號管理畫面：
+
+![帳號列表、角色篩選，以及重設密碼和停用按鈕](campus-event/docs/images/帳號管理.png)
+
 ## 主要功能
 
 - **學生**：註冊帳號、用月曆或關鍵字找活動、報名和取消、查看自己的報名。活動時間重疊會先提醒，活動變更或取消會收到通知。
 - **主辦者**：建立、編輯和取消自己的活動，查看報名名單並匯出 CSV。
+- **管理者**：在帳號管理畫面查看所有帳號、新增主辦者、重設密碼，以及停用或啟用帳號。
 - **雲科官方活動**：一併列出學校網站的公開活動和校務日程，只供瀏覽，報名仍在學校網站完成。
 - **資料安全**：密碼只存雜湊，連續輸錯會暫停登入；每次變更都會自動存檔，存檔失敗會復原。
 
@@ -32,12 +37,13 @@ mvnw.cmd javafx:run        （Windows）
 | --- | --- |
 | `S001`、`S002` | 學生 |
 | `T001` | 主辦者 |
+| `A001` | 管理者 |
 
 ## 物件導向設計
 
 | 概念 | 用在哪裡 |
 | --- | --- |
-| 抽象類別與繼承 | [`Student`](campus-event/src/main/java/campus/model/Student.java) 和 [`Organizer`](campus-event/src/main/java/campus/model/Organizer.java) 繼承抽象類別 [`User`](campus-event/src/main/java/campus/model/User.java) |
+| 抽象類別與繼承 | [`Student`](campus-event/src/main/java/campus/model/Student.java)、[`Organizer`](campus-event/src/main/java/campus/model/Organizer.java) 和 [`Admin`](campus-event/src/main/java/campus/model/Admin.java) 繼承抽象類別 [`User`](campus-event/src/main/java/campus/model/User.java) |
 | 多型 | 登入後只呼叫 `user.displayMenu(navigator)`，不用判斷角色就會開啟對應的首頁 |
 | 介面 | [`Event`](campus-event/src/main/java/campus/model/Event.java) 實作 `Registerable`；`SceneManager` 實作 `Navigator`，讓資料類別不必依賴 JavaFX |
 | 封裝 | 報名名單是 `private`，只能透過 `register()` 和 `cancel()` 修改，活動和學生兩邊的紀錄會一起更新；getter 只回傳唯讀清單 |

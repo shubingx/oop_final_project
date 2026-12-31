@@ -238,14 +238,19 @@ class EventTest {
             }
 
             @Override
+            public void showAdminHome(Admin admin) {
+                opened.append(" admin:").append(admin.getId());
+            }
+
+            @Override
             public void showLogin() {
                 opened.append("login");
             }
         };
-        for (User user : List.of(first, organizer)) {
+        for (User user : List.of(first, organizer, new Admin("A001", "系統管理員", "", ""))) {
             user.displayMenu(navigator);
         }
-        assertEquals("student:S001 organizer:T001", opened.toString());
+        assertEquals("student:S001 organizer:T001 admin:A001", opened.toString());
     }
 
     @ParameterizedTest

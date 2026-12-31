@@ -122,6 +122,11 @@ public class Organizer extends User {
         return ROLE;
     }
 
+    @Override
+    public String getRoleName() {
+        return "主辦者";
+    }
+
     /** 自己主辦的活動（唯讀）。 */
     public List<Event> getHostedEvents() {
         return Collections.unmodifiableList(hostedEvents);

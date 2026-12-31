@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 
 /** 測試共用的資料。 */
@@ -20,6 +21,10 @@ public final class Fixtures {
             "T001,學生會,ORGANIZER,f+KJZxvTcUKsvv+tbCNuvg==,+xGDezhCVImsq/85NdHqhmb3LoY7/Zigd48anW/7LOc=",
             // T002 沿用 T001 的鹽值和雜湊，密碼同樣是 test1234
             "T002,資工系學會,ORGANIZER,f+KJZxvTcUKsvv+tbCNuvg==,+xGDezhCVImsq/85NdHqhmb3LoY7/Zigd48anW/7LOc=");
+
+    /** 管理者，密碼同樣是 test1234；要用到的測試才加入。 */
+    public static final String ADMIN = "A001,系統管理員,ADMIN,"
+            + "f+KJZxvTcUKsvv+tbCNuvg==,+xGDezhCVImsq/85NdHqhmb3LoY7/Zigd48anW/7LOc=";
 
     public static final String PASSWORD = "test1234";
 
@@ -57,5 +62,12 @@ public final class Fixtures {
     public static void writeUsers(Path dir) throws Exception {
         Files.createDirectories(dir);
         Files.write(dir.resolve("users.csv"), USERS);
+    }
+
+    public static void writeUsersWithAdmin(Path dir) throws Exception {
+        Files.createDirectories(dir);
+        List<String> lines = new ArrayList<>(USERS);
+        lines.add(ADMIN);
+        Files.write(dir.resolve("users.csv"), lines);
     }
 }

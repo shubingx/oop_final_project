@@ -1,5 +1,9 @@
 package campus.service;
 
+import campus.model.Admin;
+import campus.model.Organizer;
+import campus.model.Student;
+import campus.model.User;
 import java.text.Normalizer;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -9,7 +13,7 @@ public final class AccountRules {
 
     public static final int MIN_PASSWORD_LENGTH = 8;
     private static final int MAX_NAME_LENGTH = 30;
-    private static final Pattern STUDENT_ID = Pattern.compile("[A-Z0-9]{4,20}");
+    private static final Pattern ACCOUNT_ID = Pattern.compile("[A-Z0-9]{4,20}");
 
     private AccountRules() {
     }
@@ -19,13 +23,27 @@ public final class AccountRules {
         return id == null ? "" : Normalizer.normalize(id, Normalizer.Form.NFKC).strip().toUpperCase(Locale.ROOT);
     }
 
-    /** 檢查自行註冊的學號，回傳統一後的寫法。 */
-    static String requireStudentId(String id) {
+    /** 檢查新帳號的編號，回傳統一後的寫法。 */
+    static String requireId(String id, String label) {
         String normalized = normalizeId(id);
-        if (!STUDENT_ID.matcher(normalized).matches()) {
-            throw new IllegalArgumentException("學號要是 4 到 20 個英文字母或數字");
+        if (!ACCOUNT_ID.matcher(normalized).matches()) {
+            throw new IllegalArgumentException(label + "要是 4 到 20 個英文字母或數字");
         }
         return normalized;
+    }
+
+    /**
+     * 依角色代號建立對應的使用者。
+     *
+     * @throws IllegalArgumentException 不認識的角色，或編號、姓名不合法
+     */
+    public static User createUser(String role, String id, String name, String salt, String hash) {
+        return switch (role) {
+            case Student.ROLE -> new Student(id, name, salt, hash);
+            case Organizer.ROLE -> new Organizer(id, name, salt, hash);
+            case Admin.ROLE -> new Admin(id, name, salt, hash);
+            default -> throw new IllegalArgumentException("不認識的角色（" + role + "）");
+        };
     }
 
     static void requireName(String name) {
