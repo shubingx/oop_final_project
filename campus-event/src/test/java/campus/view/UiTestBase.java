@@ -123,6 +123,13 @@ abstract class UiTestBase extends FxRobot {
         assertNull(lookup("#idField").tryQuery().orElse(null), "應該已離開登入畫面");
     }
 
+    /** 打開右上角的帳號選單，選擇其中一項。 */
+    void chooseAccount(String item) {
+        clickOn("#accountMenu");
+        clickOn(item);
+        WaitForAsyncUtils.waitForFxEvents();
+    }
+
     void openTab(int index) {
         interact(() -> ((TabPane) lookup("#tabs").query()).getSelectionModel().select(index));
     }

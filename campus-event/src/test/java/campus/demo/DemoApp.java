@@ -258,7 +258,7 @@ public class DemoApp extends MainApp {
         answer("已取消報名");
 
         say("⑩ 登出，換主辦者登入；先故意打錯密碼");
-        click("#logoutButton");
+        chooseAccount("#logoutItem");
         fill("#idField", "T001");
         fill("#passwordField", "wrong");
         click("#loginButton");
@@ -313,7 +313,7 @@ public class DemoApp extends MainApp {
         shot();
 
         say("⑮ 已報名的王小明登入時會收到通知");
-        click("#logoutButton");
+        chooseAccount("#logoutItem");
         fill("#idField", "S001");
         fill("#passwordField", "test1234");
         click("#loginButton");
@@ -324,7 +324,7 @@ public class DemoApp extends MainApp {
         shot();
 
         say("⑯ 變更密碼");
-        click("#passwordButton");
+        chooseAccount("#passwordItem");
         await("#currentPasswordField");
         fill("#currentPasswordField", "test1234");
         fill("#newPasswordField", "new-password");
@@ -394,7 +394,7 @@ public class DemoApp extends MainApp {
         answer("已取消報名");
 
         say("主辦者登入：同一個登入畫面，開啟不同的首頁");
-        click("#logoutButton");
+        chooseAccount("#logoutItem");
         login("T001", "test1234");
         await("#createButton", "#tabs");
         pause(1);
@@ -438,7 +438,7 @@ public class DemoApp extends MainApp {
         expect("#statusLabel", "已取消");
 
         say("已報名的學生下次登入時會收到通知");
-        click("#logoutButton");
+        chooseAccount("#logoutItem");
         login("S001", "test1234");
         answer("你報名的活動有變更");
 
@@ -589,6 +589,13 @@ public class DemoApp extends MainApp {
     private void clickCard(String title) throws Exception {
         Predicate<Node> isTitle = node -> node instanceof TableCell<?, ?> cell && title.equals(cell.getText());
         click(() -> search(isTitle), "活動 " + title);
+    }
+
+    /** 打開右上角的帳號選單，選擇其中一項。 */
+    private void chooseAccount(String item) throws Exception {
+        click("#accountMenu");
+        await(item);
+        click(item);
     }
 
     private void clickTab(int index) throws Exception {

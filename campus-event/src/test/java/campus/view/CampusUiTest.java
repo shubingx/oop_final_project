@@ -44,14 +44,14 @@ class CampusUiTest extends UiTestBase {
         openTab(1);
         assertEquals(List.of("進行中展覽", "結束的比賽"), titles());
 
-        clickOn("#logoutButton");
+        chooseAccount("#logoutItem");
         assertEquals("", this.<TextField>node("#idField").getText());
         assertEquals("", this.<TextField>node("#passwordField").getText());
 
         loginAs("S002");
         openTab(1);
         assertEquals(List.of("小型講座", "迎新晚會"), titles());
-        clickOn("#logoutButton");
+        chooseAccount("#logoutItem");
 
         loginAs("T001");
         assertTrue(lookup("#createButton").tryQuery().isPresent());

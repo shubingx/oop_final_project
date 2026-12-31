@@ -47,7 +47,7 @@ class EventChangeUiTest extends UiTestBase {
         assertTrue(disabled("#cancelEventButton"));
         openTab(0);
         assertFalse(titles().contains("迎新晚會"));
-        clickOn("#logoutButton");
+        chooseAccount("#logoutItem");
 
         loginAs("S002");
         String notice = this.<TextArea>node(".dialog-pane .text-area").getText();
@@ -60,7 +60,7 @@ class EventChangeUiTest extends UiTestBase {
         assertEquals(List.of("小型講座", "迎新晚會"), titles());
         select("迎新晚會");
         assertTrue(disabled("#cancelButton"));
-        clickOn("#logoutButton");
+        chooseAccount("#logoutItem");
         loginAs("S002");
         assertFalse(lookup(".dialog-pane").tryQuery().isPresent());
     }

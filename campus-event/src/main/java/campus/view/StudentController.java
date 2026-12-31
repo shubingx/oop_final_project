@@ -18,6 +18,7 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuButton;
 import javafx.scene.control.RadioButton;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
@@ -32,7 +33,7 @@ public class StudentController implements ScreenController {
     private static final DateTimeFormatter SHORT_DAY = DateTimeFormatter.ofPattern("M/d");
 
     @FXML
-    private Label userLabel;
+    private MenuButton accountMenu;
     @FXML
     private TabPane tabs;
     @FXML
@@ -78,7 +79,7 @@ public class StudentController implements ScreenController {
     public void open(SceneManager sceneManager, EventManager eventManager) {
         scenes = sceneManager;
         manager = eventManager;
-        userLabel.setText(manager.getCurrentUser().getName() + "（學生）");
+        accountMenu.setText(manager.getCurrentUser().getName() + "（學生）");
         eventsTableController.setUp("目前沒有符合的活動", this::showSelection);
         registrationsTableController.setUp("你還沒有報名任何活動", this::showSelection);
         sources.setUp(scenes.getFeed(), this::refresh);

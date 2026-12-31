@@ -7,6 +7,7 @@ import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
+import javafx.scene.control.MenuButton;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.VBox;
@@ -15,7 +16,7 @@ import javafx.scene.layout.VBox;
 public class OrganizerController implements ScreenController {
 
     @FXML
-    private Label userLabel;
+    private MenuButton accountMenu;
     @FXML
     private TabPane tabs;
     @FXML
@@ -50,7 +51,7 @@ public class OrganizerController implements ScreenController {
     public void open(SceneManager sceneManager, EventManager eventManager) {
         scenes = sceneManager;
         manager = eventManager;
-        userLabel.setText(manager.getCurrentUser().getName() + "（主辦者）");
+        accountMenu.setText(manager.getCurrentUser().getName() + "（主辦者）");
         participantList.setPlaceholder(new Label("還沒有人報名"));
         allTableController.setUp("目前沒有符合的活動", this::showSelection);
         myTableController.setUp("你還沒有建立活動", this::showSelection);

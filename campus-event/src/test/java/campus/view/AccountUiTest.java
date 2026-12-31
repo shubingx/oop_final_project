@@ -9,10 +9,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import javafx.scene.Node;
+import javafx.scene.control.ButtonBase;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuButton;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.stage.Stage;
@@ -59,9 +63,9 @@ class AccountUiTest extends UiTestBase {
         assertFalse(lookup("#newIdField").tryQuery().isPresent());
         assertEquals("B11223344", this.<TextField>node("#idField").getText());
         write("new-password").clickOn("#loginButton");
-        WaitForAsyncUtils.waitFor(20, TimeUnit.SECONDS, () -> lookup("#userLabel").tryQuery().isPresent());
+        WaitForAsyncUtils.waitFor(20, TimeUnit.SECONDS, () -> lookup("#accountMenu").tryQuery().isPresent());
         WaitForAsyncUtils.waitForFxEvents();
-        assertEquals("林小美（學生）", this.<Label>node("#userLabel").getText());
+        assertEquals("林小美（學生）", this.<MenuButton>node("#accountMenu").getText());
     }
 
     @Test
@@ -74,7 +78,7 @@ class AccountUiTest extends UiTestBase {
     void 學生和主辦者都能變更密碼() throws Exception {
         for (String id : List.of("S001", "T001")) {
             loginAs(id);
-            clickOn("#passwordButton");
+            chooseAccount("#passwordItem");
             fill("#currentPasswordField", "wrong");
             fill("#newPasswordField", "new-password");
             fill("#confirmPasswordField", "new-password");
@@ -85,12 +89,12 @@ class AccountUiTest extends UiTestBase {
             clickOn("#submitButton");
             waitForDialog();
             answer("密碼已變更", ButtonType.OK);
-            clickOn("#logoutButton");
+            chooseAccount("#logoutItem");
             login(id, Fixtures.PASSWORD);
             assertEquals("帳號或密碼錯誤", this.<Label>node("#errorLabel").getText());
             interact(() -> this.<TextField>node("#idField").clear());
             login(id, "new-password");
-            clickOn("#logoutButton");
+            chooseAccount("#logoutItem");
         }
     }
 
@@ -114,6 +118,25 @@ class AccountUiTest extends UiTestBase {
         assertEquals("閒置過久，已自動登出", this.<Label>node("#errorLabel").getText());
         assertEquals(1, Window.getWindows().stream().filter(Stage.class::isInstance).count());
         loginAs("S001");
+    }
+
+    @Test
+    void 右上角只有帳號選單_閒置登出時選單也會關閉() throws Exception {
+        stop();
+        System.setProperty("campus.idle.seconds", "4");
+        start();
+        for (String id : List.of("S001", "T001")) {
+            loginAs(id);
+            Set<Node> buttons = from(this.<Node>node(".header"))
+                    .lookup((Node node) -> node instanceof ButtonBase).queryAll();
+            assertEquals(Set.of(this.<Node>node("#accountMenu")), buttons);
+            clickOn("#accountMenu");
+            assertTrue(lookup("#passwordItem").tryQuery().isPresent());
+            assertTrue(lookup("#logoutItem").tryQuery().isPresent());
+            WaitForAsyncUtils.waitFor(15, TimeUnit.SECONDS, () -> lookup("#idField").tryQuery().isPresent());
+            WaitForAsyncUtils.waitForFxEvents();
+            assertEquals(1, Window.getWindows().size(), "上一位使用者的選單沒有關閉");
+        }
     }
 
     @Test
@@ -141,6 +164,6 @@ class AccountUiTest extends UiTestBase {
         choose("要帶入這個版本嗎", "帶入舊資料");
         WaitForAsyncUtils.waitFor(10, TimeUnit.SECONDS, () -> lookup("#idField").tryQuery().isPresent());
         loginAs("S001");
-        assertEquals("舊版的王小明（學生）", this.<Label>node("#userLabel").getText());
+        assertEquals("舊版的王小明（學生）", this.<MenuButton>node("#accountMenu").getText());
     }
 }

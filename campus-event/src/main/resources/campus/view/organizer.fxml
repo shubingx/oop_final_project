@@ -4,6 +4,9 @@
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ListView?>
+<?import javafx.scene.control.MenuButton?>
+<?import javafx.scene.control.MenuItem?>
+<?import javafx.scene.control.SeparatorMenuItem?>
 <?import javafx.scene.control.Tab?>
 <?import javafx.scene.control.TabPane?>
 <?import javafx.scene.control.TextField?>
@@ -23,9 +26,13 @@
             </ImageView>
             <Label styleClass="header-title" text="校園活動管理系統"/>
             <Region HBox.hgrow="ALWAYS"/>
-            <Label fx:id="userLabel"/>
-            <Button fx:id="passwordButton" onAction="#changePassword" text="變更密碼"/>
-            <Button fx:id="logoutButton" onAction="#logout" text="登出"/>
+            <MenuButton fx:id="accountMenu" popupSide="BOTTOM">
+                <items>
+                    <MenuItem fx:id="passwordItem" onAction="#changePassword" text="變更密碼"/>
+                    <SeparatorMenuItem/>
+                    <MenuItem fx:id="logoutItem" onAction="#logout" text="登出"/>
+                </items>
+            </MenuButton>
         </HBox>
     </top>
     <center>

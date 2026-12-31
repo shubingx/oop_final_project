@@ -23,6 +23,9 @@
     -fx-background-color: -campus-page;
 }
 
+/* 選單的圓角外側要透明，不可露出底色 */
+.root.popup { -fx-background-color: transparent; }
+
 .label { -fx-text-fill: -campus-ink; }
 .label.hint, .label.field-label { -fx-text-fill: -campus-muted; }
 .label.error { -fx-text-fill: -campus-red; }
@@ -98,9 +101,23 @@
 .header { -fx-background-color: -campus-teal; -fx-padding: 11 20; -fx-spacing: 12; -fx-alignment: center-left; }
 .header .label { -fx-text-fill: white; }
 .header .header-title { -fx-font-size: 19px; -fx-font-weight: bold; }
-.header .button { -fx-background-color: #ffffff99, -campus-teal; -fx-text-fill: white; }
-.header .button:hover { -fx-background-color: white, -campus-teal-dark; }
-.header .button:focused { -fx-background-color: white, -campus-teal; }
+
+/* 帳號選單：右上角只顯示姓名，變更密碼和登出收在裡面 */
+.header .menu-button {
+    -fx-background-color: transparent; -fx-background-insets: 0; -fx-background-radius: 8;
+    -fx-padding: 3 6; -fx-max-width: 360; -fx-cursor: hand;
+}
+.header .menu-button:hover, .header .menu-button:showing { -fx-background-color: -campus-teal-dark; }
+.header .menu-button:focused { -fx-background-color: white, -campus-teal; -fx-background-insets: 0, 1; }
+.header .menu-button:focused:hover, .header .menu-button:focused:showing { -fx-background-color: white, -campus-teal-dark; }
+.header .menu-button > .label { -fx-text-fill: white; }
+.header .menu-button > .arrow-button > .arrow { -fx-background-color: white; -fx-background-insets: 0; }
+.header .context-menu {
+    -fx-background-color: -campus-line, white; -fx-background-insets: 0, 1; -fx-background-radius: 9, 8; -fx-padding: 5;
+}
+.header .menu-item { -fx-background-color: transparent; -fx-background-radius: 6; -fx-padding: 8 36 8 12; -fx-cursor: hand; }
+.header .menu-item > .label { -fx-text-fill: -campus-ink; }
+.header .menu-item:focused { -fx-background-color: -campus-teal-soft; }
 
 .tab-pane { -fx-tab-min-width: 84; -fx-tab-min-height: 38; }
 .tab-pane > .tab-header-area { -fx-padding: 6 16 0 16; }
