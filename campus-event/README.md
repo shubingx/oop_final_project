@@ -128,14 +128,9 @@ mvnw.cmd javafx:run        （Windows）
 - 活動只能取消，不能刪除。
 - 變更通知只在程式裡顯示，不會寄信或推播。
 
-## 測試
+## 文件
 
-```text
-mvnw.cmd test              一般測試
-mvnw.cmd test -Pui         再加上畫面測試，執行時請不要動滑鼠和鍵盤
-```
-
-覆蓋率報告在 `target/site/jacoco/index.html`。連線的設計見 [docs/連線版設計.md](docs/連線版設計.md)。測試標準和驗收結果見 [docs/測試與驗收報告.md](docs/測試與驗收報告.md)，類別圖見 [docs/類別圖.md](docs/類別圖.md)。
+連線的設計見 [docs/連線版設計.md](docs/連線版設計.md)，類別圖見 [docs/類別圖.md](docs/類別圖.md)。
 
 ## 重新打包
 

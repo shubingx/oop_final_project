@@ -14,3 +14,7 @@ data/*.log*
 data/cache/
 data/connection.properties
 data/server-key.p12
+# 測試相關的檔案只留在本機，不上傳
+src/test/
+scripts/windows-demo/
+docs/測試與驗收報告.md
