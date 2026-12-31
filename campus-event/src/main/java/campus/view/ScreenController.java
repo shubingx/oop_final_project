@@ -11,4 +11,8 @@ interface ScreenController {
     /** 重新讀取資料並更新畫面；活動狀態會隨時間改變，所以也會定時呼叫。 */
     default void refresh() {
     }
+
+    /** 使用者從其他程式切換回來時呼叫。 */
+    default void resume() {
+    }
 }

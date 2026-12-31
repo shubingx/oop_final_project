@@ -20,7 +20,8 @@ public final class DataImport {
     private static final String DATA = "data";
     private static final String PROGRAM = "campus-event";
     private static final String USERS_FILE = "users.csv";
-    private static final List<String> FILES = List.of(USERS_FILE, "events.csv", "registrations.csv", "notices.csv");
+    private static final List<String> FILES = List.of(USERS_FILE, "events.csv", "registrations.csv", "notices.csv",
+            "official.csv");
 
     private DataImport() {
     }

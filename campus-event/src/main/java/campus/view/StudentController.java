@@ -7,11 +7,18 @@ import campus.official.CalendarEntry;
 import campus.official.OfficialActivity;
 import campus.service.EventManager;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
@@ -69,6 +76,8 @@ public class StudentController implements ScreenController {
     @FXML
     private Button officialButton;
     @FXML
+    private Button reportButton;
+    @FXML
     private Button cancelButton;
 
     private List<CalendarEntry> shownSchedule;
@@ -90,7 +99,24 @@ public class StudentController implements ScreenController {
                 .addListener((observable, before, after) -> showSelection());
         refresh();
         // 等首頁畫好再跳出通知。
-        Platform.runLater(this::showNotices);
+        Platform.runLater(() -> {
+            showNotices();
+            // 在瀏覽器停留太久而被登出時，重新登入後補問。
+            resume();
+        });
+    }
+
+    /** 從學校的報名頁回來時，詢問有沒有報名成功。 */
+    @Override
+    public void resume() {
+        OfficialActivity activity = scenes.takePendingRegistration();
+        if (activity == null || myOfficialIds().contains(activity.id())) {
+            return;
+        }
+        if (scenes.confirm("「" + activity.title() + "」在學校官網報名成功了嗎？\n\n"
+                + "請以學校網站顯示的結果為準。按「報名成功」後，活動會列入「我的報名」。", "報名成功", "還沒有")) {
+            recordOfficial(activity);
+        }
     }
 
     /** 顯示報名的活動有哪些變更，看過後清除。 */
@@ -114,14 +140,14 @@ public class StudentController implements ScreenController {
         eventsTableController.show(findEvents());
         calendar.refresh();
         showSchedule();
-        registrationsTableController.showEvents(manager.listMyRegistrations());
+        registrationsTableController.show(listRegistrations());
         showSelection();
     }
 
     /** 開放整學期的服務會讓每天都被標示，所以不計入長期的官方活動。 */
     private int countEvents(LocalDate day) {
         return sources.merge(manager.search("", day, day), scenes.getFeed().getActivities(),
-                activity -> !activity.isLongRunning() && activity.occursBetween(day, day)).size();
+                activity -> !activity.isLongRunning() && activity.occursBetween(day, day), Set.of()).size();
     }
 
     private boolean hasSchedule(LocalDate day) {
@@ -161,7 +187,32 @@ public class StudentController implements ScreenController {
     }
 
     private boolean hasMyEvent(LocalDate day) {
-        return manager.listMyRegistrations().stream().anyMatch(event -> !event.isCancelled() && event.occursBetween(day, day));
+        return manager.listMyRegistrations().stream()
+                .anyMatch(event -> !event.isCancelled() && event.occursBetween(day, day))
+                || manager.listMyOfficialRegistrations().stream()
+                .anyMatch(activity -> !activity.isLongRunning() && activity.occursBetween(day, day));
+    }
+
+    private Set<Long> myOfficialIds() {
+        return manager.listMyOfficialRegistrations().stream().map(OfficialActivity::id).collect(Collectors.toSet());
+    }
+
+    /** 本系統和學校官網的報名；還沒結束的排前面，由近到遠，結束或取消的放後面。 */
+    private List<EventItem> listRegistrations() {
+        LocalDateTime now = LocalDateTime.now();
+        Map<Long, OfficialActivity> latest = scenes.getFeed().getActivities().stream()
+                .collect(Collectors.toMap(OfficialActivity::id, Function.identity(), (first, second) -> first));
+        List<EventItem> active = new ArrayList<>();
+        List<EventItem> past = new ArrayList<>();
+        manager.listMyRegistrations().forEach(event ->
+                (event.getStatus().isActive() ? active : past).add(new EventItem.Local(event)));
+        // 學校網站上還看得到時用最新的內容，否則用回報當時記下的。
+        manager.listMyOfficialRegistrations().stream()
+                .map(activity -> latest.getOrDefault(activity.id(), activity))
+                .forEach(activity -> (activity.hasEnded(now) ? past : active).add(new EventItem.Official(activity, true)));
+        active.sort(Comparator.comparing(EventItem::startTime));
+        past.sort(Comparator.comparing(EventItem::startTime).reversed());
+        return Stream.concat(active.stream(), past.stream()).toList();
     }
 
     /** 依搜尋文字，加上月曆日期或「今日、本月、全部」篩選活動。 */
@@ -191,7 +242,7 @@ public class StudentController implements ScreenController {
             label = "所有活動";
         }
         List<EventItem> items = sources.merge(manager.search(keyword, from, to), scenes.getFeed().getActivities(),
-                activity -> activity.matches(keyword) && activity.occursBetween(from, to));
+                activity -> activity.matches(keyword) && activity.occursBetween(from, to), myOfficialIds());
         rangeLabel.setText(label + "・" + items.size() + " 個活動");
         return items;
     }
@@ -225,17 +276,23 @@ public class StudentController implements ScreenController {
         Event event = currentTable().getSelectedEvent();
         detailController.show(item);
         boolean official = item instanceof EventItem.Official;
+        boolean reported = item instanceof EventItem.Official officialItem && officialItem.registered();
         setShown(officialButton, official);
-        if (item instanceof EventItem.Official officialItem) {
-            officialButton.setText(officialItem.isOpen() ? "前往官方報名 ↗" : "查看官方頁面 ↗");
-        }
+        setShown(reportButton, official && !reported);
+        officialButton.setText(canRegisterOfficially(item) ? "前往官方報名 ↗" : "查看官方頁面 ↗");
         setShown(registerButton, isBrowsing() && !official);
         setShown(cancelButton, !isBrowsing());
         boolean registered = event != null && event.getParticipants().contains(manager.getCurrentUser());
-        setShown(registeredLabel, isBrowsing() && registered);
+        setShown(registeredLabel, isBrowsing() && registered || reported);
+        registeredLabel.setText(reported ? "✓ 報名成功（學校官網）" : "你已報名這個活動");
         registerButton.setText(registered ? "已報名" : "報名");
         registerButton.setDisable(event == null || registered || event.getStatus() != EventStatus.OPEN);
-        cancelButton.setDisable(event == null || event.hasStarted() || event.isCancelled());
+        cancelButton.setText(official ? "移除紀錄" : "取消報名");
+        cancelButton.setDisable(!official && (event == null || event.hasStarted() || event.isCancelled()));
+    }
+
+    private static boolean canRegisterOfficially(EventItem item) {
+        return item instanceof EventItem.Official official && official.isOpen() && !official.registered();
     }
 
     private static void setShown(Node node, boolean shown) {
@@ -245,15 +302,52 @@ public class StudentController implements ScreenController {
 
     @FXML
     private void openOfficial() {
-        scenes.openOfficialPage(eventsTableController.getSelected());
+        EventItem item = currentTable().getSelected();
+        if (canRegisterOfficially(item)) {
+            scenes.openRegistration(((EventItem.Official) item).activity());
+        } else {
+            scenes.openOfficialPage(item);
+        }
+    }
+
+    /** 不經過詢問，直接記下選取的官方活動已報名，例如之前就在官網報名過。 */
+    @FXML
+    private void reportOfficial() {
+        if (currentTable().getSelected() instanceof EventItem.Official item
+                && scenes.confirm("確定已經在學校官網報名「" + item.title() + "」了嗎？", "報名成功", "還沒有")) {
+            recordOfficial(item.activity());
+        }
+    }
+
+    private void recordOfficial(OfficialActivity activity) {
+        if (manager.getCurrentUser() == null) {
+            return; // 詢問視窗開著時閒置登出
+        }
+        scenes.attempt(() -> {
+            manager.recordOfficialRegistration(activity);
+            refresh();
+            scenes.showInfo("報名成功！「" + activity.title() + "」已加入「我的報名」。");
+        });
+        refresh();
+    }
+
+    private void removeOfficial(OfficialActivity activity) {
+        if (!scenes.confirmRisky("確定要移除「" + activity.title() + "」的報名紀錄嗎？\n\n"
+                + "這只會移除本系統的紀錄，不會取消學校那邊的報名。要取消報名請到學校網站。", "移除紀錄", "保留紀錄")) {
+            return;
+        }
+        scenes.attempt(() -> manager.removeOfficialRegistration(activity.id()));
+        refresh();
     }
 
     @FXML
     private void register() {
         Event event = currentTable().getSelectedEvent();
-        List<Event> conflicts = manager.listConflicts(event);
+        List<String> conflicts = Stream.concat(
+                manager.listConflicts(event).stream().map(StudentController::describe),
+                manager.listOfficialConflicts(event).stream().map(StudentController::describe)).toList();
         if (!conflicts.isEmpty() && !scenes.confirm("這個活動和你已報名的活動時間重疊，仍然要報名嗎？\n\n"
-                + conflicts.stream().map(StudentController::describe).collect(Collectors.joining("\n")),
+                + String.join("\n", conflicts),
                 "仍要報名", "先不報名")) {
             return;
         }
@@ -270,8 +364,15 @@ public class StudentController implements ScreenController {
     }
 
     private static String describe(Event event) {
-        return event.getTitle() + "（" + EventFormat.DATE_TIME.format(event.getStartTime()) + " 到 "
-                + EventFormat.DATE_TIME.format(event.getEndTime()) + "）";
+        return describe(event.getTitle(), event.getStartTime(), event.getEndTime());
+    }
+
+    private static String describe(OfficialActivity activity) {
+        return describe(activity.title(), activity.startTime(), activity.endTime());
+    }
+
+    private static String describe(String title, LocalDateTime start, LocalDateTime end) {
+        return title + "（" + EventFormat.DATE_TIME.format(start) + " 到 " + EventFormat.DATE_TIME.format(end) + "）";
     }
 
     @FXML
@@ -281,6 +382,10 @@ public class StudentController implements ScreenController {
 
     @FXML
     private void cancel() {
+        if (currentTable().getSelected() instanceof EventItem.Official item) {
+            removeOfficial(item.activity());
+            return;
+        }
         Event event = currentTable().getSelectedEvent();
         if (!scenes.confirmRisky("確定要取消報名「" + event.getTitle() + "」嗎？", "取消報名", "保留報名")) {
             return;

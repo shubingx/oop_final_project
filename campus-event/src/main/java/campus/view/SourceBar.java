@@ -5,6 +5,7 @@ import campus.official.OfficialActivity;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Predicate;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -68,15 +69,20 @@ public class SourceBar extends HBox {
         update.setDisable(feed.isLoading());
     }
 
-    /** 依選取的來源合併兩種活動，照開始時間排列；長期開放的服務放在最後，才不會擠掉近期活動。 */
+    /**
+     * 依選取的來源合併兩種活動，照開始時間排列；長期開放的服務放在最後，才不會擠掉近期活動。
+     *
+     * @param registered 目前學生已在學校官網報名的活動編號
+     */
     List<EventItem> merge(List<Event> events, List<OfficialActivity> activities,
-                          Predicate<OfficialActivity> condition) {
+                          Predicate<OfficialActivity> condition, Set<Long> registered) {
         List<EventItem> items = new ArrayList<>();
         if (!official.isSelected()) {
             events.forEach(event -> items.add(new EventItem.Local(event)));
         }
         if (!local.isSelected()) {
-            activities.stream().filter(condition).forEach(activity -> items.add(new EventItem.Official(activity)));
+            activities.stream().filter(condition).forEach(activity ->
+                    items.add(new EventItem.Official(activity, registered.contains(activity.id()))));
         }
         items.sort(Comparator.comparing(EventItem::isLongRunning).thenComparing(EventItem::startTime));
         return items;

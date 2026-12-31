@@ -12,6 +12,8 @@ import campus.model.Event;
 import campus.model.EventStatus;
 import campus.model.Organizer;
 import campus.model.Student;
+import campus.official.OfficialActivity;
+import campus.official.RegistrationState;
 import campus.service.EventManager;
 import campus.service.LoginResult;
 import java.io.IOException;
@@ -272,6 +274,47 @@ class FileManagerTest {
         assertTrue(reopened.listMyNotices().get(0).contains("已取消"));
         reopened.clearMyNotices();
         assertEquals(List.of("studentId,eventId,message"), read("notices.csv"));
+    }
+
+    private static OfficialActivity official(long id, String title, LocalDateTime start, LocalDateTime end) {
+        return new OfficialActivity(id, title, start, end, "活動中心, 2F", "學務處", "講座", RegistrationState.OPEN,
+                3, 30, "", OfficialActivity.detailsOf(id));
+    }
+
+    @Test
+    void 官網報名紀錄重新開啟後還在_標題的逗號不變_每位學生分開() throws Exception {
+        LocalDateTime start = Fixtures.now().plusDays(2);
+        EventManager manager = open();
+        login(manager, "S001");
+        assertTrue(manager.recordOfficialRegistration(official(101, "講座,第二場", start, start.plusHours(2))));
+        assertFalse(manager.recordOfficialRegistration(official(101, "講座,第二場", start, start.plusHours(2))));
+        assertTrue(manager.recordOfficialRegistration(official(102, "不知道何時結束", start.plusDays(1), null)));
+
+        EventManager reopened = open();
+        assertEquals(List.of(), warnings);
+        login(reopened, "S001");
+        List<OfficialActivity> mine = reopened.listMyOfficialRegistrations();
+        assertEquals(List.of("講座,第二場", "不知道何時結束"), mine.stream().map(OfficialActivity::title).toList());
+        assertEquals("活動中心， 2F", mine.get(0).location());
+        assertEquals(start.plusHours(2), mine.get(0).endTime());
+        assertNull(mine.get(1).endTime());
+        assertTrue(reopened.removeOfficialRegistration(102));
+        assertFalse(reopened.removeOfficialRegistration(102));
+        login(reopened, "S002");
+        assertEquals(List.of(), reopened.listMyOfficialRegistrations());
+    }
+
+    @Test
+    void 錯誤的官網報名紀錄不載入_但會提示並保留() throws Exception {
+        String header = "studentId,activityId,startTime,endTime,location,organizer,title";
+        String good = "S001,101,2030-01-01T10:00,2030-01-01T12:00,禮堂,學務處,講座";
+        write("official.csv", header, "S999,101,2030-01-01T10:00,,禮堂,學務處,講座",
+                "S001,abc,2030-01-01T10:00,,禮堂,學務處,講座", good, good);
+        EventManager manager = open();
+        assertEquals(3, warnings.size());
+        manager.save();
+        assertEquals(List.of(header, good, "S999,101,2030-01-01T10:00,,禮堂,學務處,講座",
+                "S001,abc,2030-01-01T10:00,,禮堂,學務處,講座"), read("official.csv"));
     }
 
     @Test

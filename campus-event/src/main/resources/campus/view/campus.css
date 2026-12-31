@@ -234,6 +234,7 @@
 /* 活動狀態 */
 .badge { -fx-background-radius: 11; -fx-padding: 3 10; -fx-font-size: 12px; -fx-font-weight: bold; }
 .badge.status-open { -fx-background-color: #d5f1e8; -fx-text-fill: #0b5645; }
+.badge.status-registered { -fx-background-color: -campus-teal; -fx-text-fill: white; }
 .badge.status-full { -fx-background-color: #fde9c4; -fx-text-fill: #6b4300; }
 .badge.status-ongoing { -fx-background-color: #d6e8f8; -fx-text-fill: #154a75; }
 .badge.status-ended { -fx-background-color: #e2e7ea; -fx-text-fill: #44535b; }

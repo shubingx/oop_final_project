@@ -4,6 +4,7 @@ import campus.model.Event;
 import campus.model.Navigator;
 import campus.model.Organizer;
 import campus.model.Student;
+import campus.official.OfficialActivity;
 import campus.official.YuntechService;
 import campus.service.EventManager;
 import java.io.IOException;
@@ -21,6 +22,7 @@ import java.util.logging.Logger;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
+import javafx.application.Platform;
 import javafx.concurrent.Task;
 import javafx.fxml.FXMLLoader;
 import javafx.geometry.Rectangle2D;
@@ -63,6 +65,10 @@ public class SceneManager implements Navigator {
     private long lastInput = System.nanoTime();
     /** 作業系統的存檔視窗開著時收不到操作，不計算閒置。 */
     private boolean choosingFile;
+    /** 已開啟學校的報名頁、還沒問結果的活動。登出後仍保留，同一位學生再登入時才問。 */
+    private PendingRegistration pending;
+
+    private record PendingRegistration(String studentId, OfficialActivity activity) { }
 
     /** 可能因為權限、輸入或存檔而失敗的操作。 */
     interface Action {
@@ -92,6 +98,12 @@ public class SceneManager implements Navigator {
         idleTimer.setCycleCount(Animation.INDEFINITE);
         idleTimer.play();
         watchInput(stage);
+        // 從瀏覽器切回來時，讓畫面詢問官網報名的結果。視窗取得焦點的當下不能直接開訊息視窗。
+        stage.focusedProperty().addListener((observable, before, focused) -> {
+            if (focused) {
+                Platform.runLater(() -> current.resume());
+            }
+        });
         stage.setOnHidden(event -> {
             timer.stop();
             idleTimer.stop();
@@ -132,6 +144,23 @@ public class SceneManager implements Navigator {
         if (item instanceof EventItem.Official official) {
             openPage(official.activity().link());
         }
+    }
+
+    /** 用瀏覽器開啟學校的報名頁，並記住是哪一場，等使用者回來再問結果。 */
+    void openRegistration(OfficialActivity activity) {
+        pending = new PendingRegistration(manager.getCurrentUser().getId(), activity);
+        openPage(activity.registrationLink());
+    }
+
+    /** 取出目前使用者還沒問結果的官網報名，取出後就不再詢問；沒有時是 null。 */
+    OfficialActivity takePendingRegistration() {
+        if (pending == null || manager.getCurrentUser() == null
+                || !pending.studentId().equals(manager.getCurrentUser().getId())) {
+            return null;
+        }
+        OfficialActivity activity = pending.activity();
+        pending = null;
+        return activity;
     }
 
     void openPage(URI address) {

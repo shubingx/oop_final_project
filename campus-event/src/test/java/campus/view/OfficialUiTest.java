@@ -101,7 +101,7 @@ class OfficialUiTest extends UiTestBase {
     }
 
     @Test
-    void 官方活動只能前往官方頁面_不會進我的報名() throws Exception {
+    void 官方活動只能前往官方頁面_沒有回報就不會進我的報名() throws Exception {
         loginAs("S001");
         awaitStatus("雲科活動更新於");
         select("官方講座");
@@ -111,7 +111,7 @@ class OfficialUiTest extends UiTestBase {
         assertFalse(visible("#registerButton"));
         assertEquals("前往官方報名 ↗", text("#officialButton"));
         clickOn("#officialButton");
-        assertEquals(List.of(URI.create("https://webapp.yuntech.edu.tw/Activities/Activities/Details?activityID=101")),
+        assertEquals(List.of(URI.create("https://webapp.yuntech.edu.tw/Activities/ActivityUsers/Create?activityID=101#register")),
                 OPENED);
         select("官方演唱會");
         assertEquals("查看官方頁面 ↗", text("#officialButton"));
@@ -124,6 +124,93 @@ class OfficialUiTest extends UiTestBase {
         assertEquals(List.of("進行中展覽", "結束的比賽"), titles());
         assertFalse(Files.readString(dir.resolve("events.csv")).contains("官方"));
         assertFalse(Files.readString(dir.resolve("registrations.csv")).contains("101"));
+    }
+
+    /** 切到另一個視窗再切回來，模擬使用者去瀏覽器報名。 */
+    private void visitBrowser() {
+        Stage[] browser = new Stage[1];
+        interact(() -> {
+            browser[0] = new Stage();
+            browser[0].setWidth(200);
+            browser[0].setHeight(200);
+            browser[0].show();
+            browser[0].requestFocus();
+        });
+        interact(() -> browser[0].hide());
+        WaitForAsyncUtils.waitForFxEvents();
+    }
+
+    @Test
+    void 官網報名後切回來_確認後顯示報名成功_重新啟動後還在() throws Exception {
+        loginAs("S001");
+        awaitStatus("雲科活動更新於");
+        select("官方講座");
+        clickOn("#officialButton");
+        visitBrowser();
+        choose("「官方講座」在學校官網報名成功了嗎", "報名成功");
+        answer("報名成功！「官方講座」已加入", ButtonType.OK);
+        assertEquals("報名成功", text("#statusLabel"));
+        assertEquals("✓ 報名成功（學校官網）", text("#registeredLabel"));
+        assertTrue(visible("#registeredLabel"));
+        assertFalse(visible("#reportButton"));
+        LocalDate day = LocalDate.now().plusDays(3);
+        interact(() -> this.<MonthCalendar>node("#calendar").showMonth(YearMonth.from(day)));
+        assertTrue(node("#day-" + day).getAccessibleText().contains("已報名"), node("#day-" + day).getAccessibleText());
+        openTab(1);
+        assertEquals(List.of("進行中展覽", "官方講座", "結束的比賽"), titles());
+        visitBrowser();
+        assertTrue(lookup(".dialog-pane").tryQuery().isEmpty(), "問過就不再問");
+
+        stop();
+        website = null;
+        Files.deleteIfExists(dir.resolve("cache/activities.html"));
+        start();
+        loginAs("S001");
+        openTab(1);
+        assertEquals(List.of("進行中展覽", "官方講座", "結束的比賽"), titles());
+        select("官方講座");
+        assertEquals("國際會議廳", text("#locationLabel"));
+        clickOn("#officialButton");
+        assertEquals("activityID=101", OPENED.get(OPENED.size() - 1).getQuery());
+        chooseAccount("#logoutItem");
+        loginAs("S002");
+        openTab(1);
+        assertFalse(titles().contains("官方講座"));
+    }
+
+    @Test
+    void 還沒報名成功時不留紀錄_之後可以自己回報_也可以移除() throws Exception {
+        loginAs("S001");
+        awaitStatus("雲科活動更新於");
+        select("官方講座");
+        clickOn("#officialButton");
+        visitBrowser();
+        choose("報名成功了嗎", "還沒有");
+        assertEquals("開放中", text("#statusLabel"));
+        clickOn("#reportButton");
+        choose("確定已經在學校官網報名", "報名成功");
+        answer("報名成功！", ButtonType.OK);
+        openTab(1);
+        select("官方講座");
+        assertEquals("移除紀錄", text("#cancelButton"));
+        clickOn("#cancelButton");
+        choose("不會取消學校那邊的報名", "移除紀錄");
+        assertFalse(titles().contains("官方講座"));
+        assertFalse(Files.readString(dir.resolve("official.csv")).contains("官方講座"));
+    }
+
+    @Test
+    void 在瀏覽器時被登出_同一位學生重新登入後補問_別人不會被問() throws Exception {
+        loginAs("S001");
+        awaitStatus("雲科活動更新於");
+        select("官方講座");
+        clickOn("#officialButton");
+        chooseAccount("#logoutItem");
+        loginAs("S002");
+        assertTrue(lookup(".dialog-pane").tryQuery().isEmpty());
+        chooseAccount("#logoutItem");
+        loginAs("S001");
+        choose("「官方講座」在學校官網報名成功了嗎", "還沒有");
     }
 
     @Test

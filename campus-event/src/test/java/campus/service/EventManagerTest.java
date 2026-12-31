@@ -12,6 +12,8 @@ import campus.model.Event;
 import campus.model.Organizer;
 import campus.model.RegisterResult;
 import campus.model.Student;
+import campus.official.OfficialActivity;
+import campus.official.RegistrationState;
 import campus.storage.FileManager;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -501,6 +503,49 @@ class EventManagerTest {
         Path target = dir.resolve(file);
         Files.deleteIfExists(target);
         Files.createDirectories(target.resolve("occupied"));
+    }
+
+    private static OfficialActivity official(RegistrationState state, LocalDateTime start, LocalDateTime end) {
+        return new OfficialActivity(101, "官方講座", start, end, "禮堂", "學務處", "", state, -1, 0, "",
+                OfficialActivity.detailsOf(101));
+    }
+
+    @Test
+    void 官網報名存檔失敗時會復原_只有學生能記錄() throws Exception {
+        LocalDateTime start = Fixtures.now().plusDays(1);
+        OfficialActivity activity = official(RegistrationState.OPEN, start, start.plusHours(1));
+        assertThrows(SecurityException.class, () -> manager.recordOfficialRegistration(activity));
+        login("T001");
+        assertThrows(SecurityException.class, () -> manager.recordOfficialRegistration(activity));
+        login("S001");
+        breakStorage("official.csv");
+        assertThrows(IOException.class, () -> manager.recordOfficialRegistration(activity));
+        assertEquals(List.of(), manager.listMyOfficialRegistrations());
+    }
+
+    @Test
+    void 報名本系統活動時_會找出時間重疊的官網報名() throws Exception {
+        Event event = add(Fixtures.upcoming(host, "E001", 5));
+        login("S001");
+        manager.recordOfficialRegistration(official(RegistrationState.OPEN,
+                event.getStartTime().minusHours(1), event.getStartTime().plusMinutes(1)));
+        assertEquals(1, manager.listOfficialConflicts(event).size());
+        manager.removeOfficialRegistration(101);
+        manager.recordOfficialRegistration(official(RegistrationState.OPEN,
+                event.getStartTime().minusHours(1), event.getStartTime()));
+        assertEquals(List.of(), manager.listOfficialConflicts(event));
+    }
+
+    @Test
+    void 報名連結依狀態決定_需登入的先到學校登入頁() {
+        LocalDateTime now = Fixtures.now();
+        String site = "https://webapp.yuntech.edu.tw/Activities/";
+        assertEquals(site + "ActivityUsers/Create?activityID=101#register",
+                official(RegistrationState.OPEN, now, null).registrationLink().toString());
+        assertEquals(site + "Home/Login?redirectUrl=%2FActivities%2FActivityUsers%2FCreate%3FactivityID%3D101%23register",
+                official(RegistrationState.INTERNAL, now, null).registrationLink().toString());
+        assertEquals(site + "Activities/Details?activityID=101",
+                official(RegistrationState.FULL, now, null).registrationLink().toString());
     }
 
     @Test

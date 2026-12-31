@@ -92,6 +92,7 @@
             <Button fx:id="registerButton" maxWidth="Infinity" onAction="#register" styleClass="primary" text="報名"/>
             <Button fx:id="officialButton" maxWidth="Infinity" onAction="#openOfficial" styleClass="official"
                     text="前往官方報名 ↗"/>
+            <Button fx:id="reportButton" maxWidth="Infinity" onAction="#reportOfficial" text="我已在官網報名成功"/>
             <Button fx:id="cancelButton" maxWidth="Infinity" onAction="#cancel" styleClass="danger" text="取消報名"/>
         </VBox>
     </right>

@@ -4,6 +4,8 @@ import campus.model.Event;
 import campus.model.Organizer;
 import campus.model.Student;
 import campus.model.User;
+import campus.official.OfficialActivity;
+import campus.official.RegistrationState;
 import campus.service.AccountRules;
 import campus.service.EventManager;
 import java.io.IOException;
@@ -25,7 +27,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.function.Consumer;
 
-/** 讀寫 users、events、registrations、notices 四個 UTF-8 CSV 檔。 */
+/** 讀寫 users、events、registrations、notices、official 五個 UTF-8 CSV 檔。 */
 public class FileManager implements AutoCloseable {
 
     /** 執行中會鎖定的檔案；只要開啟過就會留下。 */
@@ -34,6 +36,7 @@ public class FileManager implements AutoCloseable {
     /** 活動說明的換行在檔案裡改用這個字元，一個活動才會維持一行。讀取時由 {@link Event} 換回來。 */
     private static final char STORED_LINE_BREAK = '\u2028';
     private static final int EVENT_FIELDS = 9;
+    private static final int OFFICIAL_FIELDS = 7;
     /** 1.2 以前沒有 cancelled 欄位的活動檔標題。 */
     private static final String OLD_EVENTS_HEADER =
             "id,title,location,startTime,endTime,capacity,organizerId,description";
@@ -45,6 +48,7 @@ public class FileManager implements AutoCloseable {
     private final DataFile events;
     private final DataFile registrations;
     private final DataFile notices;
+    private final DataFile official;
     private FileChannel lockChannel;
 
     /** 一個 CSV 檔，以及判斷「要不要寫入」所需的紀錄。 */
@@ -76,6 +80,8 @@ public class FileManager implements AutoCloseable {
                 "id,title,location,startTime,endTime,capacity,organizerId,cancelled,description");
         registrations = new DataFile(directory.resolve("registrations.csv"), "eventId,studentId");
         notices = new DataFile(directory.resolve("notices.csv"), "studentId,eventId,message");
+        official = new DataFile(directory.resolve("official.csv"),
+                "studentId,activityId,startTime,endTime,location,organizer,title");
     }
 
     // ---- 避免兩個程式同時修改 ----
@@ -129,10 +135,12 @@ public class FileManager implements AutoCloseable {
         events.rejected.forEach(line -> manager.reserveEventId(firstField(line)));
         loadFile(registrations, line -> parseRegistration(line, manager), warnings);
         loadFile(notices, line -> parseNotice(line, manager), warnings);
+        loadFile(official, line -> parseOfficial(line, manager), warnings);
         rememberSaved(users, serializeUsers(manager));
         rememberSaved(events, serializeEvents(manager));
         rememberSaved(registrations, serializeRegistrations(manager));
         rememberSaved(notices, serializeNotices(manager));
+        rememberSaved(official, serializeOfficial(manager));
 
         for (Event event : manager.getEvents()) {
             if (event.getParticipants().size() > event.getCapacity()) {
@@ -279,6 +287,28 @@ public class FileManager implements AutoCloseable {
         manager.addNotice(student.getId(), event.getId(), fields[2]);
     }
 
+    /** 學生回報的官網報名。只存顯示需要的內容，名額和狀態以學校網站當時的為準。 */
+    private static void parseOfficial(String line, EventManager manager) {
+        String[] fields = split(line, OFFICIAL_FIELDS);
+        if (!(manager.findUser(fields[0].strip()) instanceof Student student)) {
+            throw new IllegalArgumentException("找不到學生（" + fields[0] + "）");
+        }
+        long id = parseActivityId(fields[1]);
+        LocalDateTime end = fields[3].isBlank() ? null : parseTime(fields[3]);
+        OfficialActivity activity = new OfficialActivity(id, fields[6], parseTime(fields[2]), end, fields[4], fields[5],
+                "", RegistrationState.UNKNOWN, -1, 0, "", OfficialActivity.detailsOf(id));
+        if (!manager.addOfficialRegistration(student.getId(), activity)) {
+            throw new RedundantLineException("重複的官網報名");
+        }
+    }
+
+    private static long parseActivityId(String text) {
+        if (!text.strip().matches("[1-9]\\d{0,17}")) {
+            throw new IllegalArgumentException("官方活動編號錯誤（" + text + "）");
+        }
+        return Long.parseLong(text.strip());
+    }
+
     /** 切成固定的欄位數；最後一欄可以含有逗號，讓活動說明不會被拆錯。 */
     private static String[] split(String line, int count) {
         String[] fields = line.split(",", count);
@@ -323,6 +353,7 @@ public class FileManager implements AutoCloseable {
         saveFile(events, serializeEvents(manager));
         saveFile(registrations, serializeRegistrations(manager));
         saveFile(notices, serializeNotices(manager));
+        saveFile(official, serializeOfficial(manager));
     }
 
     /**
@@ -393,6 +424,21 @@ public class FileManager implements AutoCloseable {
         manager.getNotices().forEach((student, messages) -> messages.forEach((event, message) ->
                 text.append(String.join(",", student, event, message)).append('\n')));
         return finish(text, notices);
+    }
+
+    private String serializeOfficial(EventManager manager) {
+        StringBuilder text = new StringBuilder(official.header).append('\n');
+        manager.getOfficialRegistrations().forEach((student, activities) -> activities.forEach((id, activity) ->
+                text.append(String.join(",", student, id.toString(), activity.startTime().toString(),
+                        activity.endTime() == null ? "" : activity.endTime().toString(),
+                        withoutComma(activity.location()), withoutComma(activity.organizer()), activity.title()))
+                        .append('\n')));
+        return finish(text, official);
+    }
+
+    /** 學校網站的地點和單位可能含有半形逗號，換成全形才不會拆錯欄位。 */
+    private static String withoutComma(String text) {
+        return text.replace(',', '，');
     }
 
     /** 把有問題的行原樣接在最後。 */

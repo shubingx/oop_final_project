@@ -132,8 +132,12 @@ sealed interface EventItem {
         }
     }
 
-    /** 雲科官方的活動，只能前往官方頁面報名。 */
-    record Official(OfficialActivity activity) implements EventItem {
+    /**
+     * 雲科官方的活動，只能前往官方頁面報名。
+     *
+     * @param registered 目前學生回報已在學校官網報名成功
+     */
+    record Official(OfficialActivity activity, boolean registered) implements EventItem {
 
         @Override
         public Object key() {
@@ -190,11 +194,14 @@ sealed interface EventItem {
 
         @Override
         public String status() {
-            return activity.state().getLabel();
+            return registered ? "報名成功" : activity.state().getLabel();
         }
 
         @Override
         public String statusStyle() {
+            if (registered) {
+                return "status-registered";
+            }
             return switch (activity.state()) {
                 case OPEN, INTERNAL -> "status-open";
                 case SOON -> "status-ongoing";
@@ -217,7 +224,9 @@ sealed interface EventItem {
             if (!activity.deadline().isEmpty()) {
                 text.append(activity.deadline()).append('\n');
             }
-            return text.append("\n報名在學校網站完成，本系統不會留下紀錄。").toString().strip();
+            return text.append(registered
+                    ? "\n這是你回報的紀錄。要修改或取消報名，請到學校網站。"
+                    : "\n報名在學校網站完成，回到這裡後可以記下報名成功。").toString().strip();
         }
 
         @Override

@@ -26,7 +26,6 @@ import org.jsoup.select.Elements;
 final class YuntechParser {
 
     static final URI ACTIVITIES = URI.create("https://webapp.yuntech.edu.tw/Activities/Home/Index");
-    private static final String ACTIVITY_LINK = "https://webapp.yuntech.edu.tw/Activities/Activities/Details?activityID=";
     private static final String CALENDAR = "https://events.yuntech.edu.tw/";
 
     private static final int MAX_TEXT_LENGTH = 200;
@@ -87,7 +86,7 @@ final class YuntechParser {
                     counted ? Integer.parseInt(count.group(1)) : -1,
                     counted && count.group(2) != null ? Integer.parseInt(count.group(2)) : 0,
                     withDates(text(row, ".ya-dl-long"), pageDate),
-                    URI.create(ACTIVITY_LINK + id));
+                    OfficialActivity.detailsOf(id));
         } catch (NumberFormatException | DateTimeException e) {
             return null;
         }
