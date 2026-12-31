@@ -46,7 +46,7 @@ mvnw.cmd javafx:run        （Windows）
 | S001 | 王小明 | 學生 | test1234 |
 | S002 | 陳小華 | 學生 | test1234 |
 | T001 | 學生會 | 主辦者 | test1234 |
-| A001 | 系統管理員 | 管理者 | test1234 |
+| admin | 系統管理員 | 管理者 | admin |
 
 密碼寫在公開文件裡，只供開發和展示。**正式使用前，請先從 `data/users.csv` 刪除這四行**，再用下面的工具建立真正的管理者，其他帳號由管理者登入後建立。範例活動由 T001 主辦，所以也要清空 `events.csv` 和 `registrations.csv`，各留下第一行標題列。
 

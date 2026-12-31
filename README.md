@@ -31,13 +31,13 @@ mvnw.cmd javafx:run        （Windows）
 ./mvnw javafx:run          （macOS、Linux）
 ```
 
-測試帳號的密碼都是 `test1234`：
+測試帳號的密碼都是 `test1234`，管理者的密碼是 `admin`：
 
 | 帳號 | 角色 |
 | --- | --- |
 | `S001`、`S002` | 學生 |
 | `T001` | 主辦者 |
-| `A001` | 管理者 |
+| `admin` | 管理者 |
 
 ## 物件導向設計
 
