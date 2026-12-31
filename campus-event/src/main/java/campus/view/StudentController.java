@@ -5,6 +5,8 @@ import campus.model.EventStatus;
 import campus.model.RegisterResult;
 import campus.official.CalendarEntry;
 import campus.official.OfficialActivity;
+import campus.official.OfficialRegistration;
+import campus.official.SchoolRegistration;
 import campus.service.EventManager;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -15,7 +17,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -110,7 +111,7 @@ public class StudentController implements ScreenController {
     @Override
     public void resume() {
         OfficialActivity activity = scenes.takePendingRegistration();
-        if (activity == null || myOfficialIds().contains(activity.id())) {
+        if (activity == null || myResults().containsKey(activity.id())) {
             return;
         }
         if (scenes.confirm("「" + activity.title() + "」在學校官網報名成功了嗎？\n\n"
@@ -147,7 +148,7 @@ public class StudentController implements ScreenController {
     /** 開放整學期的服務會讓每天都被標示，所以不計入長期的官方活動。 */
     private int countEvents(LocalDate day) {
         return sources.merge(manager.search("", day, day), scenes.getFeed().getActivities(),
-                activity -> !activity.isLongRunning() && activity.occursBetween(day, day), Set.of()).size();
+                activity -> !activity.isLongRunning() && activity.occursBetween(day, day), Map.of()).size();
     }
 
     private boolean hasSchedule(LocalDate day) {
@@ -192,12 +193,14 @@ public class StudentController implements ScreenController {
     private boolean hasMyEvent(LocalDate day) {
         return manager.listMyRegistrations().stream()
                 .anyMatch(event -> !event.isCancelled() && event.occursBetween(day, day))
-                || manager.listMyOfficialRegistrations().stream()
+                || manager.listMyOfficialRegistrations().stream().map(OfficialRegistration::activity)
                 .anyMatch(activity -> !activity.isLongRunning() && activity.occursBetween(day, day));
     }
 
-    private Set<Long> myOfficialIds() {
-        return manager.listMyOfficialRegistrations().stream().map(OfficialActivity::id).collect(Collectors.toSet());
+    /** 在學校官網報名的活動編號和結果。 */
+    private Map<Long, String> myResults() {
+        return manager.listMyOfficialRegistrations().stream()
+                .collect(Collectors.toMap(mine -> mine.activity().id(), OfficialRegistration::result));
     }
 
     /** 本系統和學校官網的報名；還沒結束的排前面，由近到遠，結束或取消的放後面。 */
@@ -210,9 +213,10 @@ public class StudentController implements ScreenController {
         manager.listMyRegistrations().forEach(event ->
                 (event.getStatus().isActive() ? active : past).add(new EventItem.Local(event)));
         // 學校網站上還看得到時用最新的內容，否則用回報當時記下的。
-        manager.listMyOfficialRegistrations().stream()
-                .map(activity -> latest.getOrDefault(activity.id(), activity))
-                .forEach(activity -> (activity.hasEnded(now) ? past : active).add(new EventItem.Official(activity, true)));
+        for (OfficialRegistration mine : manager.listMyOfficialRegistrations()) {
+            OfficialActivity activity = latest.getOrDefault(mine.activity().id(), mine.activity());
+            (activity.hasEnded(now) ? past : active).add(new EventItem.Official(activity, mine.result()));
+        }
         active.sort(Comparator.comparing(EventItem::startTime));
         past.sort(Comparator.comparing(EventItem::startTime).reversed());
         return Stream.concat(active.stream(), past.stream()).toList();
@@ -245,7 +249,7 @@ public class StudentController implements ScreenController {
             label = "所有活動";
         }
         List<EventItem> items = sources.merge(manager.search(keyword, from, to), scenes.getFeed().getActivities(),
-                activity -> activity.matches(keyword) && activity.occursBetween(from, to), myOfficialIds());
+                activity -> activity.matches(keyword) && activity.occursBetween(from, to), myResults());
         rangeLabel.setText(label + "・" + items.size() + " 個活動");
         return items;
     }
@@ -287,11 +291,16 @@ public class StudentController implements ScreenController {
         setShown(cancelButton, !isBrowsing());
         boolean registered = event != null && event.getParticipants().contains(manager.getCurrentUser());
         setShown(registeredLabel, isBrowsing() && registered || reported);
-        registeredLabel.setText(reported ? "✓ 報名成功（學校官網）" : "你已報名這個活動");
+        registeredLabel.setText(reported ? describeResult(item) : "你已報名這個活動");
         registerButton.setText(registered ? "已報名" : "報名");
         registerButton.setDisable(event == null || registered || event.getStatus() != EventStatus.OPEN);
         cancelButton.setText(official ? "移除紀錄" : "取消報名");
         cancelButton.setDisable(!official && (event == null || event.hasStarted() || event.isCancelled()));
+    }
+
+    private static String describeResult(EventItem item) {
+        String result = ((EventItem.Official) item).result();
+        return result.isEmpty() ? "✓ 報名成功（自己回報）" : "學校的報名結果：" + result;
     }
 
     private static boolean canRegisterOfficially(EventItem item) {
@@ -307,10 +316,61 @@ public class StudentController implements ScreenController {
     private void openOfficial() {
         EventItem item = currentTable().getSelected();
         if (canRegisterOfficially(item)) {
-            scenes.openRegistration(((EventItem.Official) item).activity());
+            registerAtSchool(((EventItem.Official) item).activity());
         } else {
             scenes.openOfficialPage(item);
         }
+    }
+
+    /** 在程式內開啟學校的報名頁，並從學校的報名清單確認結果。 */
+    private void registerAtSchool(OfficialActivity activity) {
+        boolean[] read = {false};
+        SchoolWindow[] window = new SchoolWindow[1];
+        window[0] = scenes.createSchoolWindow(list -> {
+            read[0] = syncSchool(list);
+            String result = manager.getCurrentUser() == null ? null : myResults().get(activity.id());
+            window[0].showStatus(result == null ? "已登入，還沒有報名「" + activity.title() + "」"
+                    : "「" + activity.title() + "」的報名結果：" + (result.isEmpty() ? "自己回報" : result));
+        }, () -> scenes.openRegistration(activity));
+        window[0].showAndWait(activity.registrationLink());
+        if (manager.getCurrentUser() == null) {
+            return; // 視窗開著時閒置登出
+        }
+        refresh();
+        String result = myResults().get(activity.id());
+        if (read[0] && result != null && !result.isEmpty()) {
+            scenes.showInfo("已從學校讀到「" + activity.title() + "」的報名，結果是「" + result + "」。活動已加入「我的報名」。");
+        }
+    }
+
+    /** 登入學校後，更新所有官方活動的報名結果。 */
+    @FXML
+    private void syncOfficial() {
+        boolean[] read = {false};
+        SchoolWindow[] window = new SchoolWindow[1];
+        window[0] = scenes.createSchoolWindow(list -> {
+            read[0] = syncSchool(list);
+            window[0].close();
+        }, null);
+        window[0].showListAndWait();
+        if (read[0] && manager.getCurrentUser() != null) {
+            refresh();
+            long count = manager.listMyOfficialRegistrations().stream().filter(OfficialRegistration::isVerified).count();
+            scenes.showInfo("已更新學校的報名結果，目前有 " + count + " 場官方活動。");
+        }
+    }
+
+    /** @return 成功更新時是 true */
+    private boolean syncSchool(List<SchoolRegistration> list) {
+        if (manager.getCurrentUser() == null) {
+            return false;
+        }
+        boolean[] done = {false};
+        scenes.attempt(() -> {
+            manager.syncOfficialRegistrations(scenes.getFeed().getActivities(), list);
+            done[0] = true;
+        });
+        return done[0];
     }
 
     /** 不經過詢問，直接記下選取的官方活動已報名，例如之前就在官網報名過。 */

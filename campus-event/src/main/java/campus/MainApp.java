@@ -42,7 +42,7 @@ public class MainApp extends Application {
         storage = new FileManager(directory);
         EventManager manager = new EventManager(storage);
         SceneManager scenes = new SceneManager(stage, manager,
-                createYuntechService(directory.resolve("cache")), this::browse);
+                createYuntechService(directory.resolve("cache")), this::browse, getSchoolSite());
         stage.getIcons().add(new Image(MainApp.class.getResource("view/icon.png").toExternalForm()));
         scenes.showLogin();
 
@@ -93,6 +93,11 @@ public class MainApp extends Application {
     /** 測試時會換成假的來源。 */
     protected YuntechService createYuntechService(Path cache) {
         return new YuntechService(cache);
+    }
+
+    /** 學校活動系統的網站；測試時會換成本機的假網站。 */
+    protected URI getSchoolSite() {
+        return URI.create("https://webapp.yuntech.edu.tw");
     }
 
     /** 用系統預設的瀏覽器開啟網頁。 */

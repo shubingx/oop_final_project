@@ -3,7 +3,7 @@ package campus.view;
 import campus.model.Event;
 import campus.service.EventManager;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -72,7 +72,7 @@ public class OrganizerController implements ScreenController {
         OfficialFeed feed = scenes.getFeed();
         sources.showStatus(feed);
         allTableController.show(sources.merge(manager.search(keyword), feed.getActivities(),
-                activity -> activity.matches(keyword), Set.of()));
+                activity -> activity.matches(keyword), Map.of()));
         myTableController.showEvents(manager.listMyEvents());
         showSelection();
     }

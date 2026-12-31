@@ -19,13 +19,13 @@ mvn -B -ntp -q org.apache.maven.plugins:maven-dependency-plugin:3.11.0:copy \
     -Dartifact="org.jsoup:jsoup:$jsoup" -Dmdep.stripVersion=true -DoutputDirectory="$PWD/$out/app"
 
 version=$(sed -n 's:.*<javafx.version>\(.*\)</javafx.version>.*:\1:p' pom.xml)
-for module in base graphics controls fxml; do
+for module in base graphics controls fxml media web; do
     mvn -B -ntp -q org.apache.maven.plugins:maven-dependency-plugin:3.11.0:copy \
         -Dartifact="org.openjfx:javafx-$module:$version:jar:win" -DoutputDirectory="$PWD/$out/app/lib"
 done
 
 "$JAVA_HOME/bin/jlink" --module-path "$WINDOWS_JDK_HOME/jmods" \
-    --add-modules java.base,java.desktop,java.logging,java.net.http,java.scripting,java.xml,jdk.crypto.ec,jdk.unsupported,jdk.charsets,jdk.localedata \
+    --add-modules java.base,java.desktop,java.logging,java.net.http,java.scripting,java.xml,jdk.crypto.ec,jdk.jsobject,jdk.xml.dom,jdk.unsupported,jdk.charsets,jdk.localedata \
     --include-locales=en,zh-TW --strip-debug --no-header-files --no-man-pages --compress=2 \
     --output "$out/runtime"
 if [ -n "${VC_RUNTIME_DIR:-}" ]; then

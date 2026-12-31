@@ -135,9 +135,9 @@ sealed interface EventItem {
     /**
      * 雲科官方的活動，只能前往官方頁面報名。
      *
-     * @param registered 目前學生回報已在學校官網報名成功
+     * @param result 目前學生的報名結果，例如學校顯示的「錄取」；自己回報的是空字串，沒有報名時是 null
      */
-    record Official(OfficialActivity activity, boolean registered) implements EventItem {
+    record Official(OfficialActivity activity, String result) implements EventItem {
 
         @Override
         public Object key() {
@@ -194,13 +194,17 @@ sealed interface EventItem {
 
         @Override
         public String status() {
-            return registered ? "報名成功" : activity.state().getLabel();
+            return !registered() ? activity.state().getLabel() : result.isEmpty() ? "報名成功" : result;
         }
 
         @Override
         public String statusStyle() {
-            if (registered) {
-                return "status-registered";
+            if (registered()) {
+                return switch (result) {
+                    case "", "錄取", "正取", "已報名" -> "status-registered";
+                    case "活動取消", "未錄取", "不錄取" -> "status-cancelled";
+                    default -> "status-full"; // 備取、審核中等還沒確定的結果
+                };
             }
             return switch (activity.state()) {
                 case OPEN, INTERNAL -> "status-open";
@@ -224,9 +228,9 @@ sealed interface EventItem {
             if (!activity.deadline().isEmpty()) {
                 text.append(activity.deadline()).append('\n');
             }
-            return text.append(registered
-                    ? "\n這是你回報的紀錄。要修改或取消報名，請到學校網站。"
-                    : "\n報名在學校網站完成，回到這裡後可以記下報名成功。").toString().strip();
+            return text.append(!registered() ? "\n報名在學校網站完成，本系統會讀取報名結果。"
+                    : result.isEmpty() ? "\n這是你自己回報的紀錄。要修改或取消報名，請到學校網站。"
+                    : "\n學校顯示的報名結果是「" + result + "」。要修改或取消報名，請到學校網站。").toString().strip();
         }
 
         @Override
@@ -237,6 +241,10 @@ sealed interface EventItem {
         @Override
         public boolean isLongRunning() {
             return activity.isLongRunning();
+        }
+
+        boolean registered() {
+            return result != null;
         }
 
         /** 目前能不能到官方頁面報名。 */

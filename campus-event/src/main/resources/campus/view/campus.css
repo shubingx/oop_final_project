@@ -248,3 +248,7 @@
 .dialog-pane { -fx-background-color: white; }
 .dialog-pane > .button-bar > .container { -fx-background-color: white; }
 .message-list { -fx-spacing: 12; -fx-padding: 16 16 8 16; }
+
+/* 程式內的學校網站視窗 */
+.school-bar { -fx-background-color: white; -fx-border-color: transparent transparent -campus-line transparent; -fx-padding: 8 14; -fx-spacing: 12; -fx-alignment: center-left; }
+.school-address { -fx-text-fill: -campus-teal-dark; -fx-font-weight: bold; }

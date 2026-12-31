@@ -7,6 +7,8 @@ import campus.model.RegisterResult;
 import campus.model.Student;
 import campus.model.User;
 import campus.official.OfficialActivity;
+import campus.official.OfficialRegistration;
+import campus.official.SchoolRegistration;
 import campus.storage.FileManager;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -59,8 +61,8 @@ public class EventManager {
     private final Set<String> reservedEventIds = new HashSet<>();
     /** 學生編號 → 活動編號 → 還沒看過的變更通知。 */
     private final Map<String, Map<String, String>> notices = new LinkedHashMap<>();
-    /** 學生編號 → 官方活動編號 → 學生回報已在學校官網報名的活動。 */
-    private final Map<String, Map<Long, OfficialActivity>> officialRegistrations = new LinkedHashMap<>();
+    /** 學生編號 → 官方活動編號 → 在學校官網的報名。 */
+    private final Map<String, Map<Long, OfficialRegistration>> officialRegistrations = new LinkedHashMap<>();
     private User currentUser;
 
     /** 某個編號的登入失敗紀錄。 */
@@ -348,23 +350,24 @@ public class EventManager {
 
     // ---- 學生在學校官網的報名 ----
 
-    /** 目前學生回報已在學校官網報名的活動，依開始時間排列。內容是回報當時的。 */
-    public List<OfficialActivity> listMyOfficialRegistrations() {
+    /** 目前學生在學校官網的報名，依開始時間排列。活動內容是記下當時的。 */
+    public List<OfficialRegistration> listMyOfficialRegistrations() {
         return officialRegistrations.getOrDefault(requireStudent().getId(), Map.of()).values().stream()
-                .sorted(Comparator.comparing(OfficialActivity::startTime).thenComparing(OfficialActivity::id))
+                .sorted(Comparator.comparing((OfficialRegistration mine) -> mine.activity().startTime())
+                        .thenComparing(mine -> mine.activity().id()))
                 .toList();
     }
 
     /** 目前學生在學校官網報名、而且時間和這個活動重疊的活動。 */
     public List<OfficialActivity> listOfficialConflicts(Event event) {
-        return listMyOfficialRegistrations().stream()
+        return listMyOfficialRegistrations().stream().map(OfficialRegistration::activity)
                 .filter(activity -> activity.overlaps(event.getStartTime(), event.getEndTime())).toList();
     }
 
-    /** 記下目前學生已在學校官網報名；已經記過時回傳 false。 */
+    /** 記下目前學生自己回報的官網報名；已經記過時回傳 false。 */
     public boolean recordOfficialRegistration(OfficialActivity activity) throws IOException {
         String id = requireStudent().getId();
-        if (!addOfficialRegistration(id, activity)) {
+        if (!addOfficialRegistration(id, new OfficialRegistration(activity, ""))) {
             return false;
         }
         saveOrUndo(() -> officialRegistrations.get(id).remove(activity.id()));
@@ -373,24 +376,73 @@ public class EventManager {
 
     /** 移除目前學生的官網報名紀錄；不會取消學校那邊的報名。沒有紀錄時回傳 false。 */
     public boolean removeOfficialRegistration(long activityId) throws IOException {
-        String id = requireStudent().getId();
-        Map<Long, OfficialActivity> mine = officialRegistrations.getOrDefault(id, new HashMap<>());
-        Map<Long, OfficialActivity> before = new LinkedHashMap<>(mine);
+        Map<Long, OfficialRegistration> mine = copyMyOfficialRegistrations();
         if (mine.remove(activityId) == null) {
             return false;
         }
-        saveOrUndo(() -> officialRegistrations.put(id, before));
+        replaceMyOfficialRegistrations(mine);
         return true;
     }
 
-    /** 加入官網報名紀錄，讀檔時也會使用；已經有時回傳 false。 */
-    public boolean addOfficialRegistration(String studentId, OfficialActivity activity) {
-        return officialRegistrations.computeIfAbsent(studentId, key -> new LinkedHashMap<>())
-                .putIfAbsent(activity.id(), activity) == null;
+    /**
+     * 依學校的報名清單更新目前學生的紀錄。
+     *
+     * <p>清單上有的活動記下學校顯示的結果。之前從學校讀到、還沒結束而清單上已經沒有的，代表已取消，會移除；
+     * 學生自己回報的不會移除。
+     *
+     * @param activities 目前公開的官方活動
+     * @param school     學校「個人報名管理」的內容
+     * @return 有變更的活動數
+     */
+    public int syncOfficialRegistrations(List<OfficialActivity> activities, List<SchoolRegistration> school)
+            throws IOException {
+        Map<Long, OfficialRegistration> before = copyMyOfficialRegistrations();
+        Map<Long, OfficialActivity> known = new LinkedHashMap<>();
+        before.values().forEach(mine -> known.put(mine.activity().id(), mine.activity()));
+        activities.forEach(activity -> known.put(activity.id(), activity));
+
+        Map<Long, OfficialRegistration> after = new LinkedHashMap<>(before);
+        LocalDateTime now = LocalDateTime.now();
+        int changes = 0;
+        for (OfficialActivity activity : known.values()) {
+            OfficialRegistration old = before.get(activity.id());
+            SchoolRegistration found = school.stream().filter(entry -> entry.matches(activity)).findFirst().orElse(null);
+            if (found != null) {
+                String result = found.result(activity);
+                if (old == null || !old.result().equals(result)) {
+                    after.put(activity.id(), new OfficialRegistration(activity, result));
+                    changes++;
+                }
+            } else if (old != null && old.isVerified() && !activity.hasEnded(now)) {
+                after.remove(activity.id());
+                changes++;
+            }
+        }
+        if (changes > 0) {
+            replaceMyOfficialRegistrations(after);
+        }
+        return changes;
     }
 
-    /** 學生編號 → 官方活動編號 → 活動（唯讀），供存檔使用。 */
-    public Map<String, Map<Long, OfficialActivity>> getOfficialRegistrations() {
+    private Map<Long, OfficialRegistration> copyMyOfficialRegistrations() {
+        return new LinkedHashMap<>(officialRegistrations.getOrDefault(requireStudent().getId(), Map.of()));
+    }
+
+    private void replaceMyOfficialRegistrations(Map<Long, OfficialRegistration> registrations) throws IOException {
+        String id = requireStudent().getId();
+        Map<Long, OfficialRegistration> before = copyMyOfficialRegistrations();
+        officialRegistrations.put(id, registrations);
+        saveOrUndo(() -> officialRegistrations.put(id, before));
+    }
+
+    /** 加入官網報名紀錄，讀檔時也會使用；已經有時回傳 false。 */
+    public boolean addOfficialRegistration(String studentId, OfficialRegistration registration) {
+        return officialRegistrations.computeIfAbsent(studentId, key -> new LinkedHashMap<>())
+                .putIfAbsent(registration.activity().id(), registration) == null;
+    }
+
+    /** 學生編號 → 官方活動編號 → 報名（唯讀），供存檔使用。 */
+    public Map<String, Map<Long, OfficialRegistration>> getOfficialRegistrations() {
         return Collections.unmodifiableMap(officialRegistrations);
     }
 

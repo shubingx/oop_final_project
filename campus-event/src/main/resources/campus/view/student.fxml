@@ -80,6 +80,10 @@
             </Tab>
             <Tab text="我的報名">
                 <VBox styleClass="tab-body">
+                    <HBox alignment="CENTER_LEFT" spacing="12">
+                        <Button fx:id="syncButton" onAction="#syncOfficial" text="更新學校報名結果"/>
+                        <Label styleClass="hint" text="登入學校後，自動讀取官方活動的報名結果"/>
+                    </HBox>
                     <fx:include fx:id="registrationsTable" source="event-table.fxml" VBox.vgrow="ALWAYS"/>
                 </VBox>
             </Tab>

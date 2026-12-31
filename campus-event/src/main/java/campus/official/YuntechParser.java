@@ -6,6 +6,7 @@ import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.MonthDay;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -23,7 +24,7 @@ import org.jsoup.select.Elements;
  * <p>網頁內容一律當成不可信的資料：只取純文字並限制長度，連結只用數字編號重新組成，不採用網頁提供的網址。
  * 找不到預期的結構時丟出 IOException，才不會把學校改版誤認成「沒有活動」。
  */
-final class YuntechParser {
+public final class YuntechParser {
 
     static final URI ACTIVITIES = URI.create("https://webapp.yuntech.edu.tw/Activities/Home/Index");
     private static final String CALENDAR = "https://events.yuntech.edu.tw/";
@@ -37,6 +38,11 @@ final class YuntechParser {
     private static final Pattern END = Pattern.compile(
             "(?:–|至)\\s*(?:(?:(\\d{4})/)?(\\d{1,2})/(\\d{1,2})\\s+)?(\\d{1,2}):(\\d{2})$");
     private static final DateTimeFormatter SHORT_DATE = DateTimeFormatter.ofPattern("MM/dd");
+
+    private static final String DETAILS_BUTTON = "報名資料";
+    /** 「03/03（二）12:00」或「2026/03/03（二）」。 */
+    private static final Pattern REGISTERED_DATE = Pattern.compile("(?<!\\d)(\\d{1,2})/(\\d{1,2})（");
+    private static final Pattern ACTIVITY_ID = Pattern.compile("(?i)[?&]activityID=(\\d{1,18})(?!\\d)");
 
     private YuntechParser() {
     }
@@ -128,6 +134,60 @@ final class YuntechParser {
             throw new IOException("行事曆的網頁格式已改變");
         }
         return List.copyOf(entries);
+    }
+
+    /**
+     * 解析登入後的「個人報名管理」。只靠文字和「報名資料」按鈕找出每一筆，不依賴樣式名稱。
+     *
+     * @return 不是這個頁面，或找不到任何一筆時是 null，代表無法判斷
+     */
+    public static List<SchoolRegistration> parseRegistrations(String html) {
+        Document page = Jsoup.parse(html);
+        if (!page.text().contains("個人報名管理")) {
+            return null;
+        }
+        List<SchoolRegistration> registrations = new ArrayList<>();
+        for (Element button : page.select("a, button")) {
+            if (!clean(button.text()).equals(DETAILS_BUTTON)) {
+                continue;
+            }
+            // 往外找到包住整筆的區塊：第一個含有日期的上層。
+            Element card = button.parent();
+            while (card != null && !REGISTERED_DATE.matcher(card.text()).find()) {
+                card = card.parent();
+            }
+            if (card == null || countDetailsButtons(card) != 1) {
+                continue;
+            }
+            Matcher date = REGISTERED_DATE.matcher(clean(card.text()));
+            MonthDay start = null;
+            if (date.find()) {
+                try {
+                    start = MonthDay.of(Integer.parseInt(date.group(1)), Integer.parseInt(date.group(2)));
+                } catch (DateTimeException e) {
+                    // 不是日期，只用標題比對。
+                }
+            }
+            List<String> texts = card.getAllElements().stream()
+                    .filter(element -> element.children().isEmpty() || !element.ownText().isBlank())
+                    .map(element -> clean(element.ownText())).filter(text -> !text.isEmpty()).toList();
+            registrations.add(new SchoolRegistration(findActivityId(card), texts, start));
+        }
+        return registrations.isEmpty() ? null : List.copyOf(registrations);
+    }
+
+    private static long countDetailsButtons(Element card) {
+        return card.select("a, button").stream().filter(link -> clean(link.text()).equals(DETAILS_BUTTON)).count();
+    }
+
+    private static long findActivityId(Element card) {
+        for (Element link : card.select("[href]")) {
+            Matcher id = ACTIVITY_ID.matcher(link.attr("href"));
+            if (id.find()) {
+                return Long.parseLong(id.group(1));
+            }
+        }
+        return 0;
     }
 
     private static CalendarEntry parseEntry(Element link) {

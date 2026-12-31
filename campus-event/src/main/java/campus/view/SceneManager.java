@@ -7,6 +7,7 @@ import campus.model.Organizer;
 import campus.model.Student;
 import campus.model.User;
 import campus.official.OfficialActivity;
+import campus.official.SchoolRegistration;
 import campus.official.YuntechService;
 import campus.service.EventManager;
 import java.io.IOException;
@@ -62,6 +63,7 @@ public class SceneManager implements Navigator {
     private final EventManager manager;
     private final OfficialFeed feed;
     private final Consumer<URI> browser;
+    private final URI school;
     private final int idleSeconds = Integer.getInteger("campus.idle.seconds", IDLE_SECONDS);
     private ScreenController current;
     private long lastInput = System.nanoTime();
@@ -72,6 +74,9 @@ public class SceneManager implements Navigator {
 
     private record PendingRegistration(String studentId, OfficialActivity activity) { }
 
+    /** 開啟瀏覽器後離開過這個視窗；還沒離開就取得焦點時不詢問。 */
+    private boolean leftForBrowser;
+
     /** 可能因為權限、輸入或存檔而失敗的操作。 */
     interface Action {
         void run() throws IOException;
@@ -79,11 +84,14 @@ public class SceneManager implements Navigator {
 
     /**
      * @param browser 用瀏覽器開啟網址
+     * @param school  學校活動系統的網站
      */
-    public SceneManager(Stage stage, EventManager manager, YuntechService yuntech, Consumer<URI> browser) {
+    public SceneManager(Stage stage, EventManager manager, YuntechService yuntech, Consumer<URI> browser,
+                        URI school) {
         this.stage = stage;
         this.manager = manager;
         this.browser = browser;
+        this.school = school;
         feed = new OfficialFeed(yuntech, this::refresh);
         stage.setTitle(TITLE);
         // 螢幕比預設大小還小時，視窗不可超出畫面。
@@ -104,6 +112,8 @@ public class SceneManager implements Navigator {
         stage.focusedProperty().addListener((observable, before, focused) -> {
             if (focused) {
                 Platform.runLater(() -> current.resume());
+            } else {
+                leftForBrowser = true;
             }
         });
         stage.setOnHidden(event -> {
@@ -148,15 +158,28 @@ public class SceneManager implements Navigator {
         }
     }
 
+    /**
+     * 建立程式內的學校網站視窗。
+     *
+     * @param onRead  讀到學校的報名清單時呼叫
+     * @param browser 使用者改用一般瀏覽器時執行；null 代表不提供
+     */
+    SchoolWindow createSchoolWindow(Consumer<List<SchoolRegistration>> onRead, Runnable browser) {
+        SchoolWindow window = new SchoolWindow(this, stage, school, onRead, browser);
+        watchInput(window.getStage());
+        return window;
+    }
+
     /** 用瀏覽器開啟學校的報名頁，並記住是哪一場，等使用者回來再問結果。 */
     void openRegistration(OfficialActivity activity) {
         pending = new PendingRegistration(manager.getCurrentUser().getId(), activity);
+        leftForBrowser = false;
         openPage(activity.registrationLink());
     }
 
     /** 取出目前使用者還沒問結果的官網報名，取出後就不再詢問；沒有時是 null。 */
     OfficialActivity takePendingRegistration() {
-        if (pending == null || manager.getCurrentUser() == null
+        if (pending == null || !leftForBrowser || manager.getCurrentUser() == null
                 || !pending.studentId().equals(manager.getCurrentUser().getId())) {
             return null;
         }
@@ -173,6 +196,7 @@ public class SceneManager implements Navigator {
 
     @Override
     public void showLogin() {
+        SchoolWindow.forgetLogin();
         show("login.fxml");
     }
 
@@ -194,6 +218,7 @@ public class SceneManager implements Navigator {
     /** 登出並回到全新的登入畫面，不保留上一位使用者的內容。 */
     void logout() {
         manager.logout();
+        leftForBrowser = true;
         showLogin();
     }
 

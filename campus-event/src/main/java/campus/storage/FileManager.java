@@ -6,6 +6,7 @@ import campus.model.Organizer;
 import campus.model.Student;
 import campus.model.User;
 import campus.official.OfficialActivity;
+import campus.official.OfficialRegistration;
 import campus.official.RegistrationState;
 import campus.service.AccountRules;
 import campus.service.EventManager;
@@ -39,7 +40,10 @@ public class FileManager implements AutoCloseable {
     /** 停用的帳號在行尾多這一欄；沒有停用的行和舊版格式相同，舊檔案不必轉換。 */
     private static final String DISABLED = "disabled";
     private static final int EVENT_FIELDS = 9;
-    private static final int OFFICIAL_FIELDS = 7;
+    private static final int OFFICIAL_FIELDS = 8;
+    /** 1.5 以前沒有 result 欄位的官網報名檔標題。 */
+    private static final String OLD_OFFICIAL_HEADER =
+            "studentId,activityId,startTime,endTime,location,organizer,title";
     /** 1.2 以前沒有 cancelled 欄位的活動檔標題。 */
     private static final String OLD_EVENTS_HEADER =
             "id,title,location,startTime,endTime,capacity,organizerId,description";
@@ -84,7 +88,7 @@ public class FileManager implements AutoCloseable {
         registrations = new DataFile(directory.resolve("registrations.csv"), "eventId,studentId");
         notices = new DataFile(directory.resolve("notices.csv"), "studentId,eventId,message");
         official = new DataFile(directory.resolve("official.csv"),
-                "studentId,activityId,startTime,endTime,location,organizer,title");
+                "studentId,activityId,startTime,endTime,location,organizer,result,title");
     }
 
     // ---- 避免兩個程式同時修改 ----
@@ -166,23 +170,24 @@ public class FileManager implements AutoCloseable {
         // 有停用的帳號時，Excel 存檔會在標題列尾端補逗號。
         boolean hasHeader = first.replaceAll(",+$", "").equals(file.header);
         boolean oldHeader = file == events && first.equals(OLD_EVENTS_HEADER);
+        boolean oldOfficial = file == official && first.equals(OLD_OFFICIAL_HEADER);
         boolean oldEvents = oldHeader || (file == events && !first.equals(file.header) && !hasCancelledField(first));
         boolean dropped = false;
         for (int i = 0; i < lines.size(); i++) {
             String line = lines.get(i);
-            if (line.isBlank() || (i == 0 && (oldHeader || hasHeader))) {
+            if (line.isBlank() || (i == 0 && (oldHeader || oldOfficial || hasHeader))) {
                 continue;
             }
             if (i == 0) {
                 warnings.add(file.name() + " 第 1 行不是正確的標題列，已當成資料讀取");
             }
             try {
-                parser.accept(oldEvents ? addCancelledField(line) : line);
+                parser.accept(upgrade(line, oldEvents, oldOfficial));
             } catch (RedundantLineException e) {
                 dropped = true;
                 warnings.add(file.name() + " 第 " + (i + 1) + " 行是多餘的，會在下次存檔時移除：" + e.getMessage());
             } catch (IllegalArgumentException e) {
-                file.rejected.add(oldEvents ? addCancelledField(line) : line);
+                file.rejected.add(upgrade(line, oldEvents, oldOfficial));
                 warnings.add(file.name() + " 第 " + (i + 1) + " 行有問題，暫不使用：" + e.getMessage());
             }
         }
@@ -208,6 +213,20 @@ public class FileManager implements AutoCloseable {
     private static boolean hasCancelledField(String line) {
         String[] fields = line.split(",", EVENT_FIELDS);
         return fields.length == EVENT_FIELDS && fields[7].strip().matches("true|false");
+    }
+
+    private static String upgrade(String line, boolean oldEvents, boolean oldOfficial) {
+        return oldEvents ? addCancelledField(line) : oldOfficial ? addResultField(line) : line;
+    }
+
+    /** 把舊格式的官網報名行換成新格式；欄位不足的行維持原樣。 */
+    private static String addResultField(String line) {
+        String[] fields = line.split(",", OFFICIAL_FIELDS - 1);
+        if (fields.length < OFFICIAL_FIELDS - 1) {
+            return line;
+        }
+        String title = fields[OFFICIAL_FIELDS - 2];
+        return line.substring(0, line.length() - title.length()) + "," + title;
     }
 
     /** 把舊格式的活動行換成新格式；欄位不足的行維持原樣。 */
@@ -295,7 +314,7 @@ public class FileManager implements AutoCloseable {
         manager.addNotice(student.getId(), event.getId(), fields[2]);
     }
 
-    /** 學生回報的官網報名。只存顯示需要的內容，名額和狀態以學校網站當時的為準。 */
+    /** 學校官網的報名。只存顯示需要的內容，名額和狀態以學校網站當時的為準。 */
     private static void parseOfficial(String line, EventManager manager) {
         String[] fields = split(line, OFFICIAL_FIELDS);
         if (!(manager.findUser(fields[0].strip()) instanceof Student student)) {
@@ -303,9 +322,10 @@ public class FileManager implements AutoCloseable {
         }
         long id = parseActivityId(fields[1]);
         LocalDateTime end = fields[3].isBlank() ? null : parseTime(fields[3]);
-        OfficialActivity activity = new OfficialActivity(id, fields[6], parseTime(fields[2]), end, fields[4], fields[5],
+        OfficialActivity activity = new OfficialActivity(id, fields[7], parseTime(fields[2]), end, fields[4], fields[5],
                 "", RegistrationState.UNKNOWN, -1, 0, "", OfficialActivity.detailsOf(id));
-        if (!manager.addOfficialRegistration(student.getId(), activity)) {
+        if (!manager.addOfficialRegistration(student.getId(),
+                new OfficialRegistration(activity, fields[6].strip()))) {
             throw new RedundantLineException("重複的官網報名");
         }
     }
@@ -436,11 +456,13 @@ public class FileManager implements AutoCloseable {
 
     private String serializeOfficial(EventManager manager) {
         StringBuilder text = new StringBuilder(official.header).append('\n');
-        manager.getOfficialRegistrations().forEach((student, activities) -> activities.forEach((id, activity) ->
-                text.append(String.join(",", student, id.toString(), activity.startTime().toString(),
-                        activity.endTime() == null ? "" : activity.endTime().toString(),
-                        withoutComma(activity.location()), withoutComma(activity.organizer()), activity.title()))
-                        .append('\n')));
+        manager.getOfficialRegistrations().forEach((student, activities) -> activities.forEach((id, mine) -> {
+            OfficialActivity activity = mine.activity();
+            text.append(String.join(",", student, id.toString(), activity.startTime().toString(),
+                    activity.endTime() == null ? "" : activity.endTime().toString(),
+                    withoutComma(activity.location()), withoutComma(activity.organizer()), mine.result(),
+                    activity.title())).append('\n');
+        }));
         return finish(text, official);
     }
 
