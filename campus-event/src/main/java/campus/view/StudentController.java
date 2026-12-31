@@ -23,13 +23,13 @@ import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
-import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.RadioButton;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /** 學生首頁：瀏覽、報名和取消活動。 */
@@ -179,8 +179,11 @@ public class StudentController implements ScreenController {
             scheduleList.getChildren().add(empty);
         }
         for (CalendarEntry entry : entries) {
-            Hyperlink link = new Hyperlink((entry.time() == null ? "" : entry.time() + "　") + entry.title());
+            Button link = new Button((entry.time() == null ? "" : entry.time() + "　") + entry.title() + " ↗");
+            link.getStyleClass().add("schedule-item");
             link.setWrapText(true);
+            link.setMaxWidth(Double.MAX_VALUE);
+            link.setMinHeight(Region.USE_PREF_SIZE);
             link.setOnAction(event -> scenes.openPage(entry.link()));
             scheduleList.getChildren().add(link);
         }

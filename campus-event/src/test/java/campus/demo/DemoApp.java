@@ -164,7 +164,7 @@ public class DemoApp extends MainApp {
     private void play() throws Exception {
         pause(1);
         say("① 新同學自己註冊帳號");
-        click("#registerLink");
+        click("#signUpButton");
         await("#newIdField");
         fill("#newIdField", "b11223344");
         fill("#newNameField", "林小美");
@@ -176,7 +176,7 @@ public class DemoApp extends MainApp {
         shot();
 
         say("忘記密碼時，說明要找管理者重設");
-        click("#forgotLink");
+        click("#forgotButton");
         answer("聯絡管理者重設密碼");
 
         say("② 學生王小明登入，學號打小寫也可以");

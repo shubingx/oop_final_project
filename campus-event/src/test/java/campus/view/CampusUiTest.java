@@ -337,6 +337,8 @@ class CampusUiTest extends UiTestBase {
         select("快開始了");
         assertFalse(disabled("#registerButton"));
         WaitForAsyncUtils.waitFor(25, TimeUnit.SECONDS, () -> disabled("#registerButton"));
+        // 更新列表時按鈕會先短暫停用，等整次更新完成再看狀態。
+        WaitForAsyncUtils.waitForFxEvents();
         assertEquals(EventStatus.ONGOING.getLabel(), this.<Label>node("#statusLabel").getText());
     }
 }

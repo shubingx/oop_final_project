@@ -46,7 +46,7 @@ class AccountUiTest extends UiTestBase {
 
     @Test
     void 學生註冊後直接登入() throws Exception {
-        clickOn("#registerLink");
+        clickOn("#signUpButton");
         fill("#newIdField", "b11223344");
         fill("#newNameField", "林小美");
         fill("#newPasswordField", "new-password");
@@ -70,7 +70,7 @@ class AccountUiTest extends UiTestBase {
 
     @Test
     void 忘記密碼會說明要找管理者() {
-        clickOn("#forgotLink");
+        clickOn("#forgotButton");
         answer("聯絡管理者", ButtonType.OK);
     }
 

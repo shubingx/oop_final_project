@@ -18,7 +18,6 @@ import java.util.concurrent.TimeUnit;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
-import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.Labeled;
 import javafx.scene.control.TableColumn;
@@ -240,8 +239,8 @@ class OfficialUiTest extends UiTestBase {
         assertTrue(day.getGraphic().isVisible());
         assertTrue(day.getAccessibleText().contains("有校務日程"));
         assertFalse(titles().contains("校務會議"));
-        Hyperlink link = (Hyperlink) this.<VBox>node("#scheduleList").getChildren().get(0);
-        assertEquals("10:10　校務會議", link.getText());
+        Button link = (Button) this.<VBox>node("#scheduleList").getChildren().get(0);
+        assertEquals("10:10　校務會議 ↗", link.getText());
         clickOn(link);
         assertEquals("events.yuntech.edu.tw", OPENED.get(0).getHost());
     }
