@@ -60,18 +60,8 @@ mvnw.cmd javafx:run        （Windows）
 | `official` | 讀取雲科的公開活動和行事曆 |
 | `view` | JavaFX 畫面 |
 
-## 測試
-
-在 `campus-event` 資料夾執行：
-
-```text
-mvnw.cmd test              一般測試
-mvnw.cmd test -Pui         再加上畫面測試，執行時請不要動滑鼠和鍵盤
-```
-
 ## 文件
 
 - [使用說明](campus-event/README.md)：免安裝版、帳號管理、資料與備份、已知限制
 - [設計文檔](<校園活動管理系統 設計文檔.md>)：開發前的規劃
 - [類別圖](campus-event/docs/類別圖.md)：依完成後的程式更新，並列出和設計文檔的差異
-- [測試與驗收報告](campus-event/docs/測試與驗收報告.md)
